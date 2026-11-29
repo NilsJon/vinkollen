@@ -1,0 +1,16 @@
+{
+  "name": "vinkollen",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13.0" },
+  "scripts": {
+    "dev": "node --env-file-if-exists=.env server.mjs",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test",
+    "seed": "node scripts/seed.mjs",
+    "probe:vinlocus": "node scripts/probe-vinlocus.mjs",
+    "import:vinlocus": "node scripts/import-vinlocus.mjs",
+    "sync:store": "node --env-file-if-exists=.env scripts/sync-store.mjs"
+  }
+}

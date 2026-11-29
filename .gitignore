@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+node_modules/
+__pycache__/
+.DS_Store
+probe-results/
+*-response.json
+data/**
+data/*.sqlite
+data/*.sqlite-*
+data/*.tmp
+!data/.gitkeep

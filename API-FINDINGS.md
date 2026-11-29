@@ -1,0 +1,128 @@
+# API probe, 2026-11-09
+
+Small read-only requests made with Python's standard library. Raw responses are in
+`probe-results/`. Original supplied files were left unchanged.
+
+## Confirmed
+
+- Systembolaget product search works with just the supplied subscription-key
+  header; no browser cookies, Origin or Referer were needed in this test.
+- `categoryLevel1=Vin&storeId=0165&isInStoreAssortmentSearch=true&page=1&size=30`
+  returned 30 products, `docCount=1242`, `totalPages=42`, `nextPage=2`.
+  Only page 1 was fetched. This does not independently establish physical stock.
+- Vinlocus POST works without cookies using form-encoded data and
+  `X-Requested-With: XMLHttpRequest`.
+- Vinlocus `query=57289` returned one review whose external article reference is
+  exactly 57289: Robert Weil Junior Spätburgunder Unique, vintage 2021, 13 points.
+- Empty-query Vinlocus search returned `total=27630`, with 10 reviews on page 0.
+  Only that page was fetched; a complete import and pagination stability were not tested.
+- Queries 20320 and 2627 returned no reviews. Query 2138 returned one review.
+
+## Matching cautions
+
+- Systembolaget provides `productId`, `productNumber`, `productNumberShort`,
+  `vintage` and `volume` (ml).
+- Supplied Vinlocus references include both short numbers (57289) and full
+  numbers (9272901), nonnumeric references and empty references.
+- For article 2138, current Systembolaget data names d'Arenberg (2025), while
+  Vinlocus returns Urlar Pinot Noir (2018). Number equality alone is insufficient;
+  the cause of the discrepancy has not been determined.
+- A short article number may cover multiple package variants. The supplied SB
+  page contains multiple products with short number 5354, for example.
+- Vinlocus volume is represented as `75` in the sampled review; verify units
+  before comparing it with Systembolaget's ml values.
+- No exact store-specific stock count was identified in the sampled product.
+- The two original saved pages have no matching numeric references against
+  either SB number field. They also use different wine filters.
+
+## Proposed next implementation
+
+Import and index permitted Vinlocus data separately, then intersect it with the
+selected store's paginated products. Keep full and short article references
+distinct, validate identity and packaging, and label vintage differences.
+Reject conflicting identities rather than displaying their ratings.
+Sort the complete matched selection before applying display pagination.
+
+`probe_apis.py` is a reproducible minimal probe. Supply
+`SYSTEMBOLAGET_API_KEY` through the environment; the key is not stored in the script.
+
+## Pagination follow-up, 2026-11-09
+
+- The site's `wine-tasting-search.js` increments `bottlesIndex` by `quantity`.
+  Despite its name, `pageIndex` is an item offset. With `pageSize=50`, passing
+  0, 1, 2 returned the same first 50 results. Passing 0, 50, 100 returned three
+  distinct batches with no overlap in the retained review fields.
+- `Name asc` is an option in the site's own sort selector. It was used for this
+  probe and the importer; no unique secondary sort is exposed in the inspected UI.
+- All probe responses reported 27,630 results. The first page's fingerprint was
+  unchanged on a repeat request. The first three pages had 129 numeric references
+  among 150 reviews; missing references must not be interpreted as missing ratings.
+- `data/vinlocus-probe.json` contains the latest probe's metrics. Fingerprints use
+  retained identity/rating fields, not review text or images.
+- The same offset correction was applied to the prototype's article-search
+  pagination in `lib/sources.mjs`.
+- The resumable SQLite importer is separate from the existing website's data
+  path. A partial import is not a complete ratings registry or a whole-store ranking.
+- These tests establish observed pagination behavior for a small sample. They do
+  not verify all 27,630 records, a frozen snapshot, or permission to republish data.
+
+## Whole-store integration, 2026-11-10
+
+- Store 0165 now reports 1,240 wine products over 42 pages (the earlier probe
+  reported 1,242). Store assortment changes over time.
+- The default product ordering produced overlapping pages. Explicit
+  `sortBy=Name&sortDirection=Ascending` improved ordering but still returned
+  1,237 unique products across all 42 pages: equal names at page boundaries can
+  yield duplicate products and gaps.
+- A descending-name pass recovered the remaining three products. The stored
+  catalog has exactly 1,240 distinct product IDs and a stable first-page identity
+  on the final verification request. Both passes' counts must agree with the
+  initial total; incomplete coverage never replaces a previously served snapshot.
+- Vinlocus source page at offset 14,250 exposes Lake Chalice The Raptor
+  Chardonnay 2017 twice with the same review URL, score, volume and article number.
+  The raw records differ only in `wineBottleImage`. The importer now counts both
+  source records but stores the retained rating once. Repeated/overlapping pages
+  still stop the import.
+- `/api/load` now fetches the entire store and uses the latest completed SQLite
+  generation. It no longer makes one Vinlocus query per store product.
+- Browser filters and sorting run on the entire snapshot before slicing it into
+  40-card display batches. `/api/status` exposes registry/refresh progress.
+- API responses are not frozen snapshots. Count and boundary checks detect
+  common pagination failures but cannot establish transactional consistency for
+  data that changes while it is fetched. Store assortment is not independently
+  verified physical stock.
+
+### Verified complete import and match
+
+- Completed all 553 Vinlocus pages: 27,630 processed source entries, 27,628
+  distinct retained reviews, two duplicate entries, 25,431 reviews with numeric
+  references and 14,744 distinct numeric references. Final first/last-page
+  fingerprint checks passed; generation status is `complete`.
+- Matching the 1,240-product catalog against that completed generation produced
+  672 rated products, including 249 with the same reported vintage. These are
+  product counts, not counts of distinct wine names or reviews.
+- Browser checks confirmed 40 then 80 display cards without changing the full
+  result set; rated-only shows 672, same-vintage shows 249, and adding a maximum
+  price of SEK 150 shows 140. Price sorting is applied before display slicing.
+- Source year `0` is normalized to an unspecified vintage and never treated as
+  proof of an exact vintage match.
+
+
+## Store selection, 2026-11-29
+
+- The public site-search endpoint `/sb-api-ecommerce/v1/sitesearch/site` returned
+  900 sites. Filtering agents, blocked sites and invalid IDs yielded 453 selectable
+  stores. The compact directory is cached locally for a day.
+- Store 0165 is Folkungagatan 56, Stockholm. The original snapshot remains a
+  legacy fallback only for that store; all new snapshots use separate files
+  under `data/snapshots/<storeId>.json`.
+- Fältöversten (0102): all 1,365 wine products fetched and matched, with 711
+  ratings and 269 same-vintage ratings using the existing complete registry.
+- A first-time browser selection of Storgatan 15 B, Arjeplog (2515) fetched all
+  326 products and matched 117 ratings. Reload retained the choice and cached list.
+- Browser checks verified address search (Karlaplan), cached store switching,
+  first-time store loading and persistence after reload. The prior store remains
+  displayed and named correctly while a new store is being fetched.
+- Store IDs remain four-digit strings; requests and cache paths reject malformed
+  IDs. An explicit store-ID check prevents a saved catalog for another store from
+  being used during matching.

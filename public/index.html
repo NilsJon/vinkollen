@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#642d3e">
+  <meta name="description" content="Upptäck viner i din Systembolagsbutik och se Munskänkarnas bedömningar från Vinlocus.">
+  <title>Vinkollen — ett bättre vinval, nära dig</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#wines">Till vinlistan</a>
+  <header class="header wrap">
+    <a class="brand" href="/" aria-label="Vinkollen startsida"><span class="brand-mark">v.</span>vinkollen<span class="beta">PROTOTYP</span></a>
+    <a href="#about" class="about-link">Så fungerar det <span aria-hidden="true">↗</span></a>
+  </header>
+  <dialog id="store-dialog" aria-labelledby="store-dialog-title">
+    <div class="dialog-heading"><h2 id="store-dialog-title">Välj ditt Systembolag</h2><button id="close-stores" class="button outline" aria-label="Stäng butiksval">Stäng</button></div>
+    <p>Sök på ort, adress, butiksnamn eller butiksnummer.</p>
+    <label class="store-search-label" for="store-search">Hitta butik</label>
+    <input id="store-search" type="search" placeholder="Till exempel Göteborg eller Karlaplan" autocomplete="off">
+    <p id="store-search-status" role="status" aria-live="polite"></p>
+    <ul id="store-results" aria-label="Butiker"></ul>
+  </dialog>
+  <main>
+    <section class="hero wrap">
+      <div class="hero-copy"><p class="eyebrow"><span></span> DIN BUTIK. ETT GODARE VAL.</p>
+        <h1>Hitta ditt nästa<br><em>riktigt goda vin.</em></h1>
+        <p class="intro">Vinerna hos ditt Systembolag, med Munskänkarnas<br class="desktop"> betyg från Vinlocus. Lite enklare att välja rätt.</p>
+        <a class="hero-link" href="#wines">Utforska vinerna <span aria-hidden="true">↓</span></a>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="art-halo"></div><div class="art-line line-one"></div><div class="art-line line-two"></div>
+        <svg class="bottle-art" viewBox="0 0 220 420" fill="none"><path d="M87 21h46v96c0 29 39 45 39 82v183c0 12-8 18-20 18H68c-12 0-20-6-20-18V199c0-37 39-53 39-82V21Z" fill="#3b4633"/><path d="M88 22h44v77H88z" fill="#532438"/><path d="M94 28h7v72h-7z" fill="#ffffff" opacity=".1"/><path d="M57 204h106v127H57z" fill="#f8f1dd"/><path d="M68 215h84v105H68z" stroke="#c2ac7c"/><text x="110" y="252" text-anchor="middle" fill="#642d3e" font-family="Georgia" font-size="36">v.</text><path d="M91 270h38m-31 7h24" stroke="#a18a63"/><text x="110" y="300" text-anchor="middle" fill="#756d57" font-family="Georgia" font-size="9" letter-spacing="3">DÉCOUVERTE</text><path d="M62 194v178" stroke="white" stroke-opacity=".09" stroke-width="7" stroke-linecap="round"/></svg>
+        <div class="art-stamp">NÄRA DIG<br><span>VÄRT ATT UPPTÄCKA</span></div>
+        <span class="art-note">En liten hjälp till ett stort urval.</span>
+      </div>
+    </section>
+    <section class="discovery wrap" id="wines" aria-labelledby="list-title">
+      <div class="store-bar"><div class="store-icon" aria-hidden="true">⌖</div><div class="store-copy"><span class="eyebrow">DIN VALDA BUTIK</span><h2 id="store-title">Systembolaget · 0165</h2><p id="store-address"></p></div><button class="button outline" id="change-store">Byt butik</button><button class="button outline" id="refresh">Uppdatera butiken <span aria-hidden="true">↻</span></button></div>
+      <div class="list-heading"><div><p class="eyebrow">UTFORSKA SORTIMENTET</p><h2 id="list-title">Ett gott vin börjar här.</h2></div><p class="loaded" id="loaded">Hämtar vinlistan…</p></div>
+      <div class="toolbar"><div class="tabs" role="group" aria-label="Vintyp"><button class="tab active" data-category="all" aria-pressed="true">Alla viner</button><button class="tab" data-category="red" aria-pressed="false"><i class="dot red"></i>Rött</button><button class="tab" data-category="white" aria-pressed="false"><i class="dot white"></i>Vitt</button><button class="tab" data-category="rose" aria-pressed="false"><i class="dot rose"></i>Rosé</button><button class="tab" data-category="sparkling" aria-pressed="false"><i class="dot sparkling"></i>Bubbel</button></div>
+      <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Sök vin, land eller producent" aria-label="Sök vin, land eller producent"></label></div>
+      <div class="filters"><label class="select-label">Pris <select id="price"><option value="all">Alla priser</option><option value="150">Upp till 150 kr</option><option value="250">Upp till 250 kr</option><option value="400">Upp till 400 kr</option></select></label><label class="check"><input type="checkbox" id="rated"> Bara betygsatta</label><label class="check"><input type="checkbox" id="vintage"> Samma årgång</label><label class="check organic-filter"><input type="checkbox" id="organic"> Ekologiskt</label><label class="sort">Sortera efter <select id="sort"><option value="rating">Högst betyg</option><option value="price-asc">Lägst pris</option><option value="price-desc">Högst pris</option><option value="name">Namn A–Ö</option></select></label></div>
+      <div class="notice" id="notice"><span aria-hidden="true">ⓘ</span><p>Första versionen visar ett begränsat butiksurval. Betygen gäller den provade årgången. Butikssortiment är inte en garanti för aktuellt hyllsaldo.</p></div>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <div class="results-summary"><span id="count"></span><span class="rating-key">BETYG FRÅN VINLOCUS <span>/ 20</span></span></div>
+      <div class="grid" id="grid" aria-busy="true"><div class="loading">Hämtar viner och bedömningar…</div></div>
+      <div class="more"><button id="more" class="button primary" hidden>Visa fler viner <span aria-hidden="true">↓</span></button><button id="reset" class="button outline" hidden>Rensa filter</button><p id="updated"></p></div>
+    </section>
+    <section class="about wrap" id="about"><div><p class="eyebrow">LITE MER KOLL, LITE MINDRE GISSNING</p><h2>Två källor.<br><em>Ett enklare vinval.</em></h2></div><div class="about-text"><p>Vi kombinerar Systembolagets butiksurval med Munskänkarnas bedömningar från Vinlocus. Artikelnummer, namn, producent och volym hjälper oss att hitta rätt vin.</p><p>En annan årgång? Då säger vi det. Osäker matchning? Då visar vi inget betyg. Viner utan träff märks med ”Ingen säker bedömning” — det är inget omdöme om vinets kvalitet.</p><div class="source-links"><a href="https://www.systembolaget.se/" target="_blank" rel="noopener noreferrer">Systembolaget ↗</a><a href="https://www.munskankarna.se/sv/vinlocus/" target="_blank" rel="noopener noreferrer">Vinlocus ↗</a></div></div></section>
+  </main>
+  <footer class="wrap"><a class="brand" href="/">vinkollen<span class="brand-dot">.</span></a><p>Ett fristående projekt. Ingen anknytning till Systembolaget eller Munskänkarna.</p><span>Välj med omtanke.</span></footer>
+</body>
+</html>
