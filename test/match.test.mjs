@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchProduct, articleReference } from '../lib/match.mjs';
+import { matchProduct, articleReference, valueAssessment, tastingPrice } from '../lib/match.mjs';
 
 const product = { productId: '1', productNumber: '213801', productNumberShort: '2138', productNameBold: "d’Arenberg", productNameThin: 'The Stump Jump', producerName: "d’Arenberg", volume: 750, vintage: '2025' };
 const review = { wineBottleExternalLink: { text: '2138' }, wineBottleName: "d’Arenberg The Stump Jump", wineBottleProducerName: "d’Arenberg", wineBottleVolume: '75', wineBottleYearName: '2025', wineBottleRatePoints: 15, wineBottleActivityPublishDate: '2026-01-01', wineBottleUrl: '/sv/vinlocus/test' };
@@ -43,4 +43,27 @@ test('source year zero is displayed as missing, not as a matching vintage', () =
 test('empty and nonnumeric article references cannot create a match', () => {
   assert.equal(articleReference({ wineBottleExternalLink: { text: 'Nätvin' } }), null);
   assert.equal(articleReference({}), null);
+});
+test('price-value symbols preserve zero and do not turn missing values into a negative rating', () => {
+  assert.equal(valueAssessment(0).label, 'Ej prisvärt');
+  assert.equal(valueAssessment(1).label, 'Prisvärt');
+  assert.equal(valueAssessment(2).label, 'Mer än prisvärt');
+  assert.equal(valueAssessment(3).label, 'Fynd');
+  for (const value of [null, undefined, -1, 4, '3']) assert.equal(valueAssessment(value), null);
+});
+test('value assessment and historical price come from the same selected vintage review', () => {
+  const older = { ...review, wineBottleYearName:'2024', wineBottleRateCategorySymbol:3, wineBottlePrice:'99' };
+  const current = { ...review, wineBottleRateCategorySymbol:1, wineBottlePrice:'159,50' };
+  const result = matchProduct(product,[older,current]);
+  assert.equal(result.rating.value.label,'Prisvärt');
+  assert.equal(result.rating.reviewedPrice,159.5);
+  assert.equal(matchProduct(product,[review]).rating.value,null);
+});
+test('tasting prices distinguish grouped thousands from decimal öre', () => {
+  assert.equal(tastingPrice('2,649'), 2649);
+  assert.equal(tastingPrice('1.424'), 1424);
+  assert.equal(tastingPrice('159,50'), 159.5);
+  assert.equal(tastingPrice('159.50'), 159.5);
+  assert.equal(tastingPrice('2 649'), 2649);
+  for (const value of [null, '', 'gratis', 'Infinity', '-99', '0']) assert.equal(tastingPrice(value), null);
 });

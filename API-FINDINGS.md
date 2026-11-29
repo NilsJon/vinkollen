@@ -121,8 +121,31 @@ Sort the complete matched selection before applying display pagination.
 - A first-time browser selection of Storgatan 15 B, Arjeplog (2515) fetched all
   326 products and matched 117 ratings. Reload retained the choice and cached list.
 - Browser checks verified address search (Karlaplan), cached store switching,
-  first-time store loading and persistence after reload. The prior store remains
-  displayed and named correctly while a new store is being fetched.
+  first-time store loading and persistence after reload. The initial implementation
+  retained the prior store while fetching; the loading-state update below replaces this.
 - Store IDs remain four-digit strings; requests and cache paths reject malformed
   IDs. An explicit store-ID check prevents a saved catalog for another store from
   being used during matching.
+
+## Loading states and value ratings, 2026-11-29
+
+- Changing stores immediately hides the previous cards and shows the selected
+  store with a loading indicator. First-fetch copy explains that the full list is
+  fetched once and saved. Polling updates progress without recreating the panel.
+- A real first-time selection of Arvika (1706) verified zero previous-store cards
+  during loading, then a complete 749-product list. Cached selections reuse saved
+  lists; refreshing explicitly fetches a new catalog.
+- Store search retains its results until the next response is ready. The dialog
+  has a fixed viewport-constrained height and scrollable results. Browser checks
+  with matches and no matches preserved its height, position and input focus.
+- The official Vinlocus frontend's `wine-tasting-search.js` maps
+  `wineBottleRateCategorySymbol` as 0 = Ej prisvärt, 1 = Prisvärt,
+  2 = Mer än prisvärt, 3 = Fynd. Missing values produce no badge.
+- Projection version 2 retains this symbol and `wineBottlePrice`. The displayed
+  value badge and historical tasting price use the same selected review as the
+  quality score and vintage. They do not calculate value from today's price.
+- The refreshed complete generation contains 27,795 distinct reviews from 27,797
+  source entries across 278 pages; boundary checks passed. All five cached stores
+  were rematched. Store 0165 now has 675 rated products, all with value symbols.
+- Source prices such as `2,649` use comma-grouped thousands and are parsed as
+  SEK 2,649. Browser checks confirmed all four labels and the corrected price.

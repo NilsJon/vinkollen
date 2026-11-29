@@ -13,6 +13,11 @@ function options(args) {
     else if (arg === '--all') result.maxPages = Infinity;
     else if (arg === '--status') result.status = true;
     else if (arg === '--help') result.help = true;
+    else if (arg === '--concurrency') {
+      const value = Number(args[++i]);
+      if (!Number.isInteger(value) || value < 1 || value > 3) throw new Error('--concurrency måste vara 1, 2 eller 3.');
+      result.concurrency = value;
+    }
     else if (arg === '--max-pages' || arg === '--page-size') {
       const value = Number(args[++i]);
       if (!Number.isSafeInteger(value) || value < 1 || (arg === '--page-size' && value > 100)) {
@@ -41,10 +46,11 @@ npm run import:vinlocus -- --new               Börja en ny generation; behåll 
 npm run import:vinlocus -- --retry-invalid     Försök igen efter undersökt fel; kontrollera gränssidor
 
 --page-size 50   Poster per sida (samma värde krävs vid återupptagning)
+--concurrency 1  Högst 1–3 samtidiga läsanrop; starter ligger minst 750 ms isär
 --db SÖKVÄG      Alternativ databas; standard data/vinlocus.sqlite
 
 Ctrl+C avslutar efter pågående sida. Sidan och checkpointen sparas i samma transaktion.
-Importen gör ett anrop åt gången med minst 750 ms mellan anropen.`);
+Importen gör normalt ett anrop åt gången med minst 750 ms mellan anropens starter.`);
   } else {
     store = new ReviewStore(opts.db);
     if (opts.status) console.log(JSON.stringify(store.summary(), null, 2));

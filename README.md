@@ -40,6 +40,11 @@ det kommandot kräver den lokala provfilen och är valfritt.
 - Sidöppning läser `GET /api/wines?storeId=0165` från vår server. Produkten och dess redan
   matchade betyg finns i `data/snapshots/0165.json`; inga produkt- eller betygsanrop behövs.
   Det äldre `data/snapshot.json` stöds som reserv för just butik 0165.
+- Vid butiksbyte ersätts vinlistan av en laddningsvy med den valda butikens namn.
+  Första hämtningen förklaras och framsteg visas; den förra butikens kort är dolda.
+  Vid fel går sidan tillbaka till den tidigare butiken.
+- Butiksdialogen har fast höjd och scrollar resultaten, så den står still när
+  sökträffarna ändras. Gamla träffar ersätts först när det nya svaret är klart.
 - ”Uppdatera butiken” gör `POST /api/load?storeId=0165`. Servern hämtar **alla** produktsidor
   från Systembolaget, kontrollerar täckningen och matchar mot senaste kompletta
   generationen i SQLite. Inga Vinlocus-anrop görs vid butiksuppdatering.
@@ -59,6 +64,10 @@ det kommandot kräver den lokala provfilen och är valfritt.
   och volym. Namnmatchningen är en försiktig heuristik, inte en garanti.
 - Föredrar bedömning för samma årgång; annan årgång märks tydligt. Vid flera
   bedömningar väljs den senast publicerade inom samma prioritet, inte den högsta.
+- Prisvärdhet visas separat från kvalitetspoängen: 0 = Ej prisvärt, 1 = Prisvärt,
+  2 = Mer än prisvärt, 3 = Fynd. Saknat värde ger ingen etikett. Etiketten hämtas
+  från samma recension och årgång som poängen; priset vid provningen visas intill
+  när det finns. Detta är källans historiska omdöme, inte en ny beräkning på dagens pris.
 - Inga recensionstexter kopieras till gränssnittet. Bedömningen länkar till källan.
 - ”Hela butiken” avser API:ets butikssortiment vid hämtningen, inte en garanti
   för fysiskt hyllsaldo eller att en viss årgång står i butiken.
@@ -114,7 +123,9 @@ npm run import:vinlocus -- --retry-invalid --all
 
 Standardkommandot är avsiktligt ett begränsat test, inte en fullständig import.
 `--max-pages` räknar nya sidor; kontroller av redan sparade sidor tillkommer.
-Importören gör ett anrop åt gången med minst 750 ms mellan anropen. En avslutad
+Importören gör normalt ett anrop åt gången med minst 750 ms mellan anropens
+starter. `--concurrency 3` tillåter upp till tre samtidiga läsanrop, men starter
+ligger fortfarande minst 750 ms isär. Sidor sparas alltid i källans ordning. En avslutad
 fullständig generation förnyas med `--new --all`. Att bara köra `--all` igen
 efter en slutförd import visar dess status utan nya anrop.
 
@@ -139,8 +150,9 @@ Detta upptäcker flera vanliga pagineringsfel, men API:et ger oss ingen fryst
 ögonblicksbild. Oförändrat totalantal och stabila gränssidor kan inte bevisa att
 ingenting mitt i registret ändrades under hämtningen.
 
-Registret lagrar bara namn, producent, artikelreferens, volym, årgång, poäng,
-publiceringsdatum och källsökväg. Inga recensionstexter eller bilder sparas.
+Registret lagrar namn, producent, artikelreferens, volym, årgång, poäng,
+prisvärdhet, pris vid provningen, publiceringsdatum och källsökväg. Importformatet
+är versionerat: ett äldre register utan prisvärdhet förnyas med `--new --all`. Inga recensionstexter eller bilder sparas.
 Indexet på artikelnummer kan läsas med `ReviewStore.findByArticles()`. Normalt
 väljer det senaste **slutförda** generationen; en halvfärdig import ersätter inte
 en tidigare komplett generation. Hemsidans butiksuppdatering använder detta index.

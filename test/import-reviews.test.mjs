@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { setTimeout as pause } from 'node:timers/promises';
 import { ReviewStore } from '../lib/review-store.mjs';
 import { importReviews } from '../lib/import-reviews.mjs';
 import { vinlocusPage, compactReview } from '../lib/vinlocus.mjs';
@@ -37,6 +38,11 @@ test('stored review projection excludes review text and unrelated fields', () =>
   assert.equal('wineBottleRateText' in r, false);
   assert.deepEqual(r.wineBottleExternalLink, { text: '1' });
 });
+test('review projection retains source price and value symbol including zero', () => {
+  const r = compactReview({ ...review(1), wineBottleRateCategorySymbol:0, wineBottlePrice:'139' });
+  assert.equal(r.wineBottleRateCategorySymbol,0);
+  assert.equal(r.wineBottlePrice,'139');
+});
 
 test('bounded run resumes after its checkpoint without duplicating records', async t => {
   const { store, run } = setup(t);
@@ -53,6 +59,30 @@ test('bounded run resumes after its checkpoint without duplicating records', asy
   assert.equal(final.status, 'complete');
   assert.equal(final.savedReviews, 5);
   assert.equal(store.findByArticles(['1','5']).length, 2);
+});
+test('prefetched pages can finish out of order but checkpoints advance in source order', async t => {
+  const { run } = setup(t);
+  let active = 0, maximum = 0;
+  const checkpoints = [];
+  const result = await run({ maxPages:10, concurrency:3, fetchPage: async args => {
+    active++; maximum = Math.max(maximum,active);
+    await pause(args.pageIndex === 1 ? 15 : 1);
+    active--;
+    return fixture(10)(args);
+  }, onProgress: state => checkpoints.push(state.nextOffset) });
+  assert.equal(result.status,'complete');
+  assert.deepEqual(checkpoints,[2,4,6,8,10]);
+  assert.ok(maximum > 1 && maximum <= 3);
+});
+test('failed prefetched page leaves subsequent successful pages uncommitted', async t => {
+  const { store, run } = setup(t);
+  await assert.rejects(run({ maxPages:10, concurrency:3, fetchPage: async args => {
+    if (args.pageIndex === 1) { await pause(10); throw new Error('Prefetch failed'); }
+    return fixture(8)(args);
+  } }),/Prefetch failed/);
+  assert.equal(store.summary().savedReviews,2);
+  assert.equal(store.summary().nextOffset,2);
+  assert.equal(store.summary().status,'paused');
 });
 
 test('network failure keeps the last successfully committed page resumable', async t => {

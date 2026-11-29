@@ -5,6 +5,7 @@ let category = 'all';
 let busy = false;
 let visibleCount = 40;
 let loadingStore = null;
+let loadingMode = 'lookup';
 let selectedStoreId = '0165';
 try { const saved = localStorage.getItem('vinkollen.store'); if (/^\d{4}$/.test(saved ?? '')) selectedStoreId = saved; } catch { /* Storage can be disabled. */ }
 function acceptSnapshot(snapshot) {
@@ -18,20 +19,42 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&a
 function card(wine) {
   const rating = wine.rating;
   const vintageLabel = !rating?.vintage ? 'Provad årgång ej angiven' : `${rating.sameVintage ? '✓ Bedömd årgång' : '↳ Betyg för annan årgång'} ${rating.vintage}`;
+  const valueBadge = rating?.value ? `<div class="value-assessment value-${rating.value.code}"><span class="value-label">${escape(rating.value.label)}</span><span class="value-context">Vid provningen${rating.reviewedPrice ? ' · ' + formatNumber(rating.reviewedPrice) + ' kr' : ''}</span></div>` : '';
   const review = rating
     ? `<p class="review ${rating.sameVintage ? '' : 'other'}"><a href="${escape(rating.url)}" target="_blank" rel="noopener noreferrer">${escape(vintageLabel)} ↗</a></p>`
     : '<p class="review none">Ingen säker bedömning<br>i det hämtade underlaget</p>';
   const image = wine.image?.startsWith('https://product-cdn.systembolaget.se/')
     ? `<img src="${escape(wine.image)}_200.png" alt="${escape(wine.name)}" loading="lazy" width="160" height="172">`
     : '<span class="bottle-fallback" aria-hidden="true">v.</span>';
-  return `<article class="card"><div class="bottle-area">${wine.organic ? '<span class="organic-badge">♧ EKOLOGISKT</span>' : ''}${rating ? `<div class="rating" aria-label="${formatNumber(rating.points)} av 20 poäng, årgång ${escape(rating.vintage)}"><strong>${formatNumber(rating.points)}</strong><small>AV 20</small></div>` : ''}${image}</div><div class="card-body"><p class="origin">${escape(wine.country)}${wine.region ? ' · ' + escape(wine.region) : ''}</p><h3>${escape(wine.name)}</h3><p class="subtitle">${escape(wine.subtitle || wine.producer)}</p><div class="details"><span>${escape(wine.vintage || 'Årgång ej angiven')}</span><span>${formatNumber(wine.volume / 10)} cl</span><span>Nr ${escape(wine.shortNumber)}</span></div>${review}<div class="card-bottom"><span class="price">${formatNumber(wine.price)}<small>kr</small></span><a class="product-link" href="${escape(wine.url)}" target="_blank" rel="noopener noreferrer">Till Systembolaget <span>↗</span></a></div></div></article>`;
+  return `<article class="card"><div class="bottle-area">${wine.organic ? '<span class="organic-badge">♧ EKOLOGISKT</span>' : ''}${rating ? `<div class="rating" aria-label="${formatNumber(rating.points)} av 20 poäng, årgång ${escape(rating.vintage)}"><strong>${formatNumber(rating.points)}</strong><small>AV 20</small></div>` : ''}${image}</div><div class="card-body"><p class="origin">${escape(wine.country)}${wine.region ? ' · ' + escape(wine.region) : ''}</p><h3>${escape(wine.name)}</h3><p class="subtitle">${escape(wine.subtitle || wine.producer)}</p><div class="details"><span>${escape(wine.vintage || 'Årgång ej angiven')}</span><span>${formatNumber(wine.volume / 10)} cl</span><span>Nr ${escape(wine.shortNumber)}</span></div>${review}${valueBadge}<div class="card-bottom"><span class="price">${formatNumber(wine.price)}<small>kr</small></span><a class="product-link" href="${escape(wine.url)}" target="_blank" rel="noopener noreferrer">Till Systembolaget <span>↗</span></a></div></div></article>`;
 }
 
 function render() {
-  if (!data) return;
-  $('#store-title').textContent = data.store.label;
-  $('#store-address').textContent = [data.store.city, `Butik ${data.store.id}`].filter(Boolean).join(' · ');
+  if (!data && !loadingStore) {
+    $('#change-store').disabled = false;
+    $('#refresh').disabled = true;
+    $('#loaded').textContent = 'Ingen vinlista hämtad';
+    for (const selector of ['.toolbar', '.filters', '#notice', '.results-summary', '.more']) $(selector).hidden = true;
+    $('#grid').innerHTML = '<div class="empty"><strong>Ingen vinlista att visa ännu.</strong>Välj en butik för att försöka igen.</div>';
+    $('#grid').setAttribute('aria-busy', 'false');
+    return;
+  }
+  const displayedStore = busy && loadingStore ? loadingStore : data.store;
+  $('#store-title').textContent = displayedStore.label;
+  $('#store-address').textContent = [displayedStore.city, `Butik ${displayedStore.id}`].filter(Boolean).join(' · ');
   $('#change-store').disabled = busy;
+  $('#refresh').disabled = busy;
+  for (const selector of ['.toolbar', '.filters', '#notice', '.results-summary', '.more']) $(selector).hidden = busy;
+  if (busy) {
+    $('#loaded').textContent = loadingMode === 'refresh' ? 'Uppdaterar butikens sortiment…' : 'Hämtar butikens sortiment…';
+    const explanation = loadingMode === 'first'
+      ? 'Det här är första hämtningen för den här butiken. Vi hämtar hela vinsortimentet och kopplar på Vinlocus-bedömningarna. Nästa gång öppnas den sparade listan direkt.'
+      : loadingMode === 'refresh' ? 'Vi hämtar ett nytt butiksunderlag och matchar det mot Vinlocus. Den sparade listan ersätts när allt är klart.'
+      : 'Vi kontrollerar om butikens vinlista redan finns sparad.';
+    $('#grid').innerHTML = `<div class="store-loading"><span class="loading-spinner" aria-hidden="true"></span><h3>${loadingMode === 'lookup' ? 'Öppnar' : 'Hämtar viner för'} ${escape(displayedStore.label)}</h3><p>${explanation}</p><progress id="load-progress" aria-label="Hämtning av butikens viner"></progress><p id="load-count">${loadingMode === 'first' ? 'Det kan ta en stund första gången.' : 'Förbereder vinlistan…'}</p></div>`;
+    $('#grid').setAttribute('aria-busy', 'true');
+    return;
+  }
   const query = $('#search').value.trim();
   const wines = selectWines(data.wines, { query, category, price: $('#price').value,
     rated: $('#rated').checked, sameVintage: $('#vintage').checked,
@@ -85,6 +108,7 @@ async function load(target = data?.store ?? {id: selectedStoreId, label: `Butik 
   }
   busy = true;
   loadingStore = target;
+  loadingMode = target.id !== data?.store.id ? 'first' : 'refresh';
   const button = $('#refresh');
   const original = button.innerHTML;
   button.textContent = 'Hämtar viner och betyg…';
@@ -99,7 +123,7 @@ async function load(target = data?.store ?? {id: selectedStoreId, label: `Butik 
     acceptSnapshot(next);
     visibleCount = 40;
     $('#status').textContent = 'Hela butikens sortiment är uppdaterat och betygsmatchat.';
-  } catch (error) { $('#status').textContent = `${error.message} Det tidigare urvalet visas fortfarande.`; }
+  } catch (error) { $('#status').textContent = `${error.message} ${data ? 'Det tidigare urvalet visas igen.' : 'Välj en butik för att försöka igen.'}`; }
   finally { clearInterval(timer); busy = false; loadingStore = null; button.innerHTML = original; render(); }
 }
 $('#refresh').addEventListener('click', () => load());
@@ -110,6 +134,10 @@ async function pollStatus() {
   if (!response.ok) return;
   const status = await response.json();
   if (busy && status.refresh.running) {
+    const counter = $('#load-count');
+    const progress = $('#load-progress');
+    if (counter) counter.textContent = status.refresh.phase === 'matching' ? 'Vinerna är hämtade. Kopplar på bedömningarna…' : `${formatNumber(status.refresh.loaded ?? 0)} av ${status.refresh.total ? formatNumber(status.refresh.total) : '…'} viner hämtade`;
+    if (progress && status.refresh.total) { progress.max = status.refresh.total; progress.value = status.refresh.loaded ?? 0; }
     $('#status').textContent = status.refresh.phase === 'matching'
       ? 'Hela butiken är hämtad. Matchar mot det lokala betygsregistret…'
       : `Hämtar ${loadingStore?.label ?? 'butikens sortiment'}: ${status.refresh.loaded ?? 0} av ${status.refresh.total ?? '…'} produkter.`;
@@ -157,13 +185,15 @@ async function findStores() {
   const version = ++searchVersion;
   searchRequest?.abort(); searchRequest = new AbortController();
   $('#store-search-status').textContent = 'Söker butiker…';
-  $('#store-results').replaceChildren();
+  $('#store-results').setAttribute('aria-busy', 'true');
+  $('#store-results').querySelectorAll('button').forEach(button => { button.disabled = true; });
   try {
     const response = await fetch(`/api/stores?q=${encodeURIComponent($('#store-search').value)}`, { signal: searchRequest.signal });
     const result = await response.json();
     if (version !== searchVersion) return;
     if (!response.ok) throw new Error(result.error);
     $('#store-search-status').textContent = result.stores.length ? `${result.stores.length} ${result.stores.length === 1 ? 'träff' : 'träffar'}${result.stores.length === 30 ? ' · precisera sökningen för fler butiker' : ''}` : 'Inga butiker hittades. Prova en annan ort eller adress.';
+    const results = document.createDocumentFragment();
     result.stores.forEach(store => {
       const item = document.createElement('li');
       const button = document.createElement('button');
@@ -172,15 +202,19 @@ async function findStores() {
       const address = document.createElement('span'); address.textContent = `${store.city} · ${store.address} · ${store.id}`;
       if (data?.store.id === store.id) name.textContent += ' · Vald butik';
       button.append(name, address); button.addEventListener('click', () => chooseStore(store));
-      item.append(button); $('#store-results').append(item);
+      item.append(button); results.append(item);
     });
+    $('#store-results').replaceChildren(results);
+    $('#store-results').scrollTop = 0;
   } catch (error) { if (version === searchVersion && error.name !== 'AbortError') $('#store-search-status').textContent = error.message; }
+  finally { if (version === searchVersion) { $('#store-results').setAttribute('aria-busy', 'false'); $('#store-results').querySelectorAll('button').forEach(button => { button.disabled = false; }); } }
 }
 async function chooseStore(store) {
   if (busy) return;
   $('#store-dialog').close();
   $('#status').textContent = `Läser ${store.label}…`;
-  busy = true; render();
+  busy = true; loadingStore = store; loadingMode = 'lookup'; render();
+  $('#wines').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
   try {
     const response = await fetch(`/api/wines?storeId=${store.id}`);
     if (response.status === 404) {
@@ -194,7 +228,7 @@ async function chooseStore(store) {
     acceptSnapshot(snapshot); visibleCount = 40;
     $('#status').textContent = `${store.label} är vald. Visar det senast hämtade butiksunderlaget.`;
   } catch (error) { $('#status').textContent = `${error.message} Den tidigare butiken visas fortfarande.`; }
-  finally { busy = false; render(); }
+  finally { busy = false; loadingStore = null; render(); }
 }
 $('#change-store').addEventListener('click', () => {
   $('#store-dialog').showModal(); $('#store-search').value = ''; $('#store-search').focus(); findStores();
