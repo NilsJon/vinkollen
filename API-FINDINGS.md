@@ -224,3 +224,20 @@ Sort the complete matched selection before applying display pagination.
   Verified Dom Pérignon's review and return to the front, including at 390px
   with no horizontal overflow. Reduced-motion mode swaps immediately. Source
   line-break tags render as newlines while the review remains plain text.
+- Store placement is a separate GET at
+  `/sb-api-ecommerce/v1/stockbalance/store/{storeId}/{productId}/`.
+  Confirmed live response: Dom Pérignon (3959), store 0165, shelf `27-03-01`.
+  Systembolaget's frontend displays the first two parts (section 27, shelf 03).
+  This endpoint also responds without a subscription key; the existing key is
+  sent when configured. Product search responses do not contain this placement.
+- `/api/placement` checks membership in the selected store snapshot, validates
+  the upstream store/product identity, and caches valid responses (including
+  missing placements) by store and product for six hours. Migration 0003 adds
+  the D1 cache; a persistent daily budget allows at most 2,000 new lookups.
+  Upstream errors are not cached as missing locations.
+- Frontend placement requests start only near the viewport, with at most two
+  in flight. Results and requests are reused across filtering; detached cards
+  are skipped. Cards show section/shelf signs or a clear unavailable fallback.
+  Local browser verification: Dom Pérignon changed from 27/03 in Folkungagatan
+  to 02/04 in Fältöversten. At 390px both signs fit without page overflow and
+  remain visible after opening and closing the review.

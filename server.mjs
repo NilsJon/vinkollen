@@ -6,6 +6,7 @@ import { ReviewStore } from './lib/review-store.mjs';
 import { syncStore } from './lib/catalog.mjs';
 import { getDirectory, resolveStore, searchStores, storeFiles, validateStoreId } from './lib/stores.mjs';
 import { fetchReviewText } from './lib/review-text.mjs';
+import { fetchPlacement, PLACEMENT_TTL } from './lib/placement.mjs';
 
 const root = path.resolve(fileURLToPath(new URL('./public/', import.meta.url)));
 const snapshots = new Map();
@@ -14,6 +15,7 @@ let pendingStore = null;
 const refreshTimes = new Map();
 const progress = new Map();
 const reviewTexts = new Map();
+const placements = new Map();
 async function readSnapshot(id) {
   for (const file of [storeFiles(id).snapshotFile, ...(id === '0165' ? [new URL('./data/snapshot.json', import.meta.url)] : [])]) {
     try {
@@ -39,6 +41,19 @@ const server = http.createServer(async (req, res) => {
     }
     const storeId = url.pathname.startsWith('/api/')
       ? validateStoreId(url.searchParams.get('storeId') ?? '0165') : '0165';
+    if(url.pathname==='/api/placement' && req.method==='GET') {
+      const productId=url.searchParams.get('productId')??'';
+      if(!/^\d{1,32}$/.test(productId)) return json(res,400,{error:'Ogiltig produkt.'});
+      const snapshot=await readSnapshot(storeId);
+      if(!snapshot?.wines.some(w=>w.id===productId)) return json(res,404,{error:'Vinet finns inte i den valda butikens underlag.'});
+      const key=`${storeId}:${productId}`;
+      let value=placements.get(key);
+      if(!value || Date.now()-Date.parse(value.fetchedAt)>=PLACEMENT_TTL) {
+        value=await fetchPlacement({storeId,productId,key:process.env.SYSTEMBOLAGET_API_KEY});
+        placements.set(key,value);
+      }
+      return json(res,200,value);
+    }
     if(url.pathname==='/api/review' && req.method==='GET') {
       const productId=url.searchParams.get('productId')??'';
       if(!/^\d{1,32}$/.test(productId)) return json(res,400,{error:'Ogiltig produkt.'});

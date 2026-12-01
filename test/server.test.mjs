@@ -32,6 +32,8 @@ test('local server serves its UI and rejects invalid data requests', async t => 
   assert.ok('activeRegistry' in status);
   assert.equal((await fetch(base + '/api/wines?storeId=..%2Fdata')).status, 400);
   assert.equal((await fetch(base + '/api/wines?storeId=9999')).status, 404);
+  assert.equal((await fetch(base + '/api/placement?storeId=0165&productId=bad')).status, 400);
+  assert.equal((await fetch(base + '/api/placement?storeId=9999&productId=3959')).status, 404);
   const otherStatus = await (await fetch(base + '/api/status?storeId=0102')).json();
   assert.equal(otherStatus.refresh.storeId, '0102');
   assert.equal(otherStatus.refresh.running, false);

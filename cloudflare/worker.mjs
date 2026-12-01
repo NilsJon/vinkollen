@@ -1,6 +1,7 @@
 import {storeId,searchStores,publicJob} from './domain.mjs';
 import {readMeta,latestJob,beginJob,advanceJob,snapshot} from './jobs.mjs';
 import {fetchReviewText} from '../lib/review-text.mjs';
+import {placement} from './placement.mjs';
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export default {
   async fetch(request,env) {
@@ -14,6 +15,9 @@ export default {
         return json({...directory,stores:searchStores(directory.stores,(url.searchParams.get('q')??'').slice(0,100)),total:directory.stores.length});
       }
       const id=storeId(url.searchParams.get('storeId')??'0165');
+      if(url.pathname==='/api/placement'&&request.method==='GET') {
+        return json(await placement(env,id,url.searchParams.get('productId')??''));
+      }
       if(url.pathname==='/api/review'&&request.method==='GET') {
         const productId=url.searchParams.get('productId')??'';
         if(!/^\d{1,32}$/.test(productId)) return json({error:'Ogiltig produkt.'},400);

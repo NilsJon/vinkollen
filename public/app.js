@@ -23,6 +23,54 @@ function acceptSnapshot(snapshot) {
 const formatNumber = value => new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 1 }).format(value);
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+const placementCache = new Map(), placementRequests = new Map();
+let placementQueue = [], placementActive = 0;
+const placementObserver = new IntersectionObserver(entries => {
+  for (const entry of entries) if (entry.isIntersecting) {
+    placementObserver.unobserve(entry.target);
+    placementQueue.push(entry.target);
+  }
+  drainPlacements();
+}, {rootMargin:'100px'});
+
+function showPlacement(node, value) {
+  if (!node.isConnected) return;
+  if (!value.section || !value.shelf) { node.textContent = 'Placering saknas hos Systembolaget'; return; }
+  node.title = `Placering i ${data.store.label}. Hämtad ${new Date(value.fetchedAt).toLocaleString('sv-SE')}. Uppgiften sparas i upp till sex timmar.`;
+  node.innerHTML = `<span class="placement-part">Sektion <span class="section-sign"><svg viewBox="0 0 46 44" aria-hidden="true"><path d="M2 9C10 9 12 2 23 2s13 7 21 7v26c-8 0-10 7-21 7S10 35 2 35Z"/></svg><strong>${escape(value.section)}</strong></span></span><span class="placement-part">Hylla <strong class="shelf-sign">${escape(value.shelf)}</strong></span>`;
+}
+
+async function drainPlacements() {
+  while (placementActive < 2 && placementQueue.length) {
+    const node = placementQueue.shift();
+    if (!node.isConnected) continue;
+    const {storeId, productId} = node.dataset;
+    const key = `${storeId}:${productId}`;
+    placementActive++;
+    (async () => {
+      try {
+        let cached = placementCache.get(key);
+        if (!cached || cached.expiresAt <= Date.now()) {
+          if (!placementRequests.has(key)) {
+            placementRequests.set(key, fetch(`/api/placement?storeId=${storeId}&productId=${encodeURIComponent(productId)}`).then(async response => {
+              if (!response.ok) throw new Error('Placeringen kunde inte hämtas.');
+              const value = await response.json();
+              if (value.storeId !== storeId || value.productId !== productId) throw new Error('Fel butiksplacering.');
+              const result = {value, expiresAt:Date.parse(value.fetchedAt) + 6 * 60 * 60 * 1000};
+              placementCache.set(key, result);
+              return result;
+            }).finally(() => placementRequests.delete(key)));
+          }
+          cached = await placementRequests.get(key);
+        }
+        showPlacement(node, cached.value);
+      } catch {
+        if (node.isConnected) node.textContent = 'Se placering hos Systembolaget';
+      } finally { placementActive--; drainPlacements(); }
+    })();
+  }
+}
+
 function syncPriceControls() {
   const maximum = priceMax ?? priceCeiling;
   for (const [id, value] of [['price-min', priceMin], ['price-max', maximum], ['price-min-slider', priceMin], ['price-max-slider', maximum]]) {
@@ -58,12 +106,14 @@ function card(wine) {
   const image = wine.image?.startsWith('https://product-cdn.systembolaget.se/')
     ? `<img src="${escape(wine.image)}_200.png" alt="${escape(wine.name)}" loading="lazy" width="160" height="172">`
     : '<span class="bottle-fallback" aria-hidden="true">v.</span>';
-  const front = `<div class="card-face card-front"><div class="bottle-area">${wine.organic ? '<span class="organic-badge">♧ EKOLOGISKT</span>' : ''}${rating ? `<div class="rating" aria-label="${formatNumber(rating.points)} av 20 poäng, årgång ${escape(rating.vintage)}"><strong>${formatNumber(rating.points)}</strong><small>AV 20</small></div>` : ''}${image}</div><div class="card-body"><p class="origin">${escape(wine.country)}${wine.region ? ' · ' + escape(wine.region) : ''}</p><h3>${escape(wine.name)}</h3><p class="subtitle">${escape(wine.subtitle || wine.producer)}</p><div class="details"><span>${escape(wine.vintage || 'Årgång ej angiven')}</span><span>${formatNumber(wine.volume / 10)} cl</span><span>Nr ${escape(wine.shortNumber)}</span></div>${review}${valueBadge}${rating ? '<button class="flip-card" type="button">Läs recension</button>' : ''}<div class="card-bottom"><span class="price">${formatNumber(wine.price)}<small>kr</small></span><a class="product-link" href="${escape(wine.url)}" target="_blank" rel="noopener noreferrer">Till Systembolaget <span>↗</span></a></div></div></div>`;
+  const front = `<div class="card-face card-front"><div class="bottle-area">${wine.organic ? '<span class="organic-badge">♧ EKOLOGISKT</span>' : ''}${rating ? `<div class="rating" aria-label="${formatNumber(rating.points)} av 20 poäng, årgång ${escape(rating.vintage)}"><strong>${formatNumber(rating.points)}</strong><small>AV 20</small></div>` : ''}${image}</div><div class="card-body"><p class="origin">${escape(wine.country)}${wine.region ? ' · ' + escape(wine.region) : ''}</p><h3>${escape(wine.name)}</h3><p class="subtitle">${escape(wine.subtitle || wine.producer)}</p><div class="details"><span>${escape(wine.vintage || 'Årgång ej angiven')}</span><span>${formatNumber(wine.volume / 10)} cl</span><span>Nr ${escape(wine.shortNumber)}</span></div>${review}${valueBadge}${rating ? '<button class="flip-card" type="button">Läs recension</button>' : ''}<div class="store-placement" data-store-id="${escape(data.store.id)}" data-product-id="${escape(wine.id)}">Hämtar butiksplacering…</div><div class="card-bottom"><span class="price">${formatNumber(wine.price)}<small>kr</small></span><a class="product-link" href="${escape(wine.url)}" target="_blank" rel="noopener noreferrer">Till Systembolaget <span>↗</span></a></div></div></div>`;
   const back = rating ? `<div class="card-face card-back" inert aria-hidden="true"><p class="origin">VINLOCUS · RECENSION</p><h3>${escape(wine.name)}</h3>${review}<p class="review-text" aria-live="polite">Laddar recensionen…</p><p class="review-attribution">Munskänkarnas bedömning från Vinlocus.</p><a class="review-source" href="${escape(rating.url)}" target="_blank" rel="noopener noreferrer">Läs hos Vinlocus</a><button type="button" class="unflip-card">Vänd tillbaka</button></div>` : '';
   return `<article class="card ${rating ? 'can-flip' : ''}" data-product-id="${escape(wine.id)}"><div class="card-inner">${front}${back}</div></article>`;
 }
 
 function render() {
+  placementObserver.disconnect();
+  placementQueue = [];
   if (!data && !loadingStore) {
     $('#change-store').disabled = false;
     $('#refresh').disabled = true;
@@ -103,6 +153,7 @@ function render() {
     ? `Hela butikens vinurval har matchats mot ${formatNumber(data.ratings.savedReviews)} Vinlocus-bedömningar. Betygen gäller den provade årgången. Kontrollera aktuellt hyllsaldo hos Systembolaget.`
     : 'Ett begränsat butiksurval visas tills hela butiken och betygsregistret är färdighämtade. Betygen gäller den provade årgången. Butikssortiment är inte en garanti för aktuellt hyllsaldo.';
   $('#grid').innerHTML = wines.length ? wines.slice(0, visibleCount).map(card).join('') : '<div class="empty"><strong>Inga viner i just det här urvalet.</strong>Prova ett annat filter.</div>';
+  document.querySelectorAll('.store-placement').forEach(node => placementObserver.observe(node));
   $('#grid').setAttribute('aria-busy', String(busy));
   $('#reset').hidden = category === 'all' && !query && priceMin === 0 && priceMax === null && $('#value').value === 'all' && !$('#rated').checked && !$('#vintage').checked && !$('#organic').checked;
   $('#refresh').disabled = busy;
