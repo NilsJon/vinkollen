@@ -21,7 +21,8 @@
     "seed:cloudflare:local": "wrangler d1 execute vinkollen --local --file=data/cloudflare/seed.sql",
     "check:cloudflare": "wrangler deploy --dry-run --outdir=data/cloudflare-build",
     "db:remote": "wrangler d1 migrations apply vinkollen --remote",
-    "seed:cloudflare:remote": "wrangler d1 execute vinkollen --remote --file=data/cloudflare/seed.sql"
+    "seed:cloudflare:remote": "wrangler d1 execute vinkollen --remote --file=data/cloudflare/seed.sql",
+    "build": "node scripts/build-assets.mjs"
   },
   "devDependencies": {
     "wrangler": "^4.170.0"

@@ -214,3 +214,8 @@ Sort the complete matched selection before applying display pagination.
   a maximum of ten upstream pages. Existing cached reviews are shared by stores.
 - Browser checks verified an actual review on desktop and mobile, keyboard
   return via Escape, and no document overflow at 320, 390 and 768px.
+- Live verification exposed mixed cached HTML and JavaScript during rollout.
+  The deploy build now copies static sources to ignored `data/deploy-public/`,
+  hashes CSS/JS contents into filenames, rewrites the module import and HTML,
+  and deploys that coherent asset graph. Old and new clients can no longer use
+  the same JavaScript URL for different application versions.

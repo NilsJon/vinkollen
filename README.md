@@ -200,6 +200,11 @@ Appen körs som Worker `vinkollen` med statiska filer från `public/` och en sep
 D1-databas. Domänen konfigureras i `wrangler.jsonc` som Custom Domain:
 `vin.goodbearconsulting.se`. Huvuddomänen påverkas inte.
 
+Wrangler kör `npm run build` före publicering och lokal Cloudflare-preview.
+Bygget kopierar statiska filer till ignorerade `data/deploy-public/` och använder
+innehållshashade namn för CSS och JavaScript, inklusive modulimporter. Det
+förhindrar att webbläsarens cache blandar olika kodversioner vid en uppdatering.
+
 För att publicera kodändringar från denna dator:
 
 ```sh
