@@ -3,6 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="alternate icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <meta name="theme-color" content="#642d3e">
   <meta name="description" content="Upptäck viner i din Systembolagsbutik och se Munskänkarnas bedömningar från Vinlocus.">
   <title>Vinkollen — ett bättre vinval, nära dig</title>
@@ -43,7 +46,17 @@
       <div class="toolbar"><div class="tabs" role="group" aria-label="Vintyp"><button class="tab active" data-category="all" aria-pressed="true">Alla viner</button><button class="tab" data-category="red" aria-pressed="false"><i class="dot red"></i>Rött</button><button class="tab" data-category="white" aria-pressed="false"><i class="dot white"></i>Vitt</button><button class="tab" data-category="rose" aria-pressed="false"><i class="dot rose"></i>Rosé</button><button class="tab" data-category="sparkling" aria-pressed="false"><i class="dot sparkling"></i>Bubbel</button></div>
       <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Sök vin, land eller producent" aria-label="Sök vin, land eller producent"></label></div>
       <div class="filters">
-        <label class="select-label">Pris <select id="price"><option value="all">Alla priser</option><option value="150">Upp till 150 kr</option><option value="250">Upp till 250 kr</option><option value="400">Upp till 400 kr</option></select></label>
+        <fieldset class="price-filter">
+          <legend>Pris <span id="price-summary">Alla priser</span></legend>
+          <div class="price-fields">
+            <label for="price-min">Från <span><input id="price-min" type="number" min="0" max="1000" step="1" value="0" inputmode="numeric" aria-label="Minpris"> kr</span></label>
+            <label for="price-max">Till <span><input id="price-max" type="number" min="0" max="1000" step="1" value="1000" inputmode="numeric" aria-label="Maxpris"> kr</span></label>
+          </div>
+          <div class="price-sliders">
+            <input id="price-min-slider" type="range" min="0" max="1000" step="1" value="0" aria-label="Lägsta pris">
+            <input id="price-max-slider" type="range" min="0" max="1000" step="1" value="1000" aria-label="Högsta pris">
+          </div>
+        </fieldset>
         <label class="select-label">Prisvärdhet <select id="value"><option value="all">Alla omdömen</option><option value="3">Fynd</option><option value="2">Mer än prisvärt</option><option value="1">Prisvärt</option></select></label>
         <label class="sort">Sortera efter <select id="sort"><option value="rating">Högst betyg</option><option value="price-asc">Lägst pris</option><option value="price-desc">Högst pris</option><option value="name">Namn A–Ö</option></select></label>
         <label class="check"><input type="checkbox" id="rated"> Bara betygsatta</label>

@@ -1,5 +1,6 @@
 import {storeId,searchStores,publicJob} from './domain.mjs';
 import {readMeta,latestJob,beginJob,advanceJob,snapshot} from './jobs.mjs';
+import {fetchReviewText} from '../lib/review-text.mjs';
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export default {
   async fetch(request,env) {
@@ -13,6 +14,27 @@ export default {
         return json({...directory,stores:searchStores(directory.stores,(url.searchParams.get('q')??'').slice(0,100)),total:directory.stores.length});
       }
       const id=storeId(url.searchParams.get('storeId')??'0165');
+      if(url.pathname==='/api/review'&&request.method==='GET') {
+        const productId=url.searchParams.get('productId')??'';
+        if(!/^\d{1,32}$/.test(productId)) return json({error:'Ogiltig produkt.'},400);
+        const row=await env.DB.prepare('SELECT items.payload FROM snapshots JOIN items ON items.job_id=snapshots.job_id WHERE snapshots.store_id=? AND items.product_id=?').bind(id,productId).first();
+        const wine=row?JSON.parse(row.payload):null;
+        if(!wine?.rating?.url) return json({error:'Ingen säker recension finns för vinet.'},404);
+        const path=new URL(wine.rating.url).pathname;
+        const cached=await env.DB.prepare('SELECT payload FROM review_text WHERE path=?').bind(path).first();
+        if(cached) return json(JSON.parse(cached.payload));
+        const registry=await env.DB.prepare('SELECT payload FROM snapshots WHERE store_id=?').bind(id).first();
+        const generation=JSON.parse(registry.payload).ratings.id;
+        const candidates=await env.DB.prepare('SELECT payload FROM reviews WHERE generation=? AND article IN (?,?)').bind(generation,wine.number,wine.shortNumber).all();
+        const review=candidates.results.map(r=>JSON.parse(r.payload)).find(r=>r.wineBottleUrl===path);
+        if(!review) return json({error:'Recensionens källreferens saknas.'},404);
+        const budget=await env.DB.prepare(`INSERT INTO budget(day,count) VALUES(?,1) ON CONFLICT(day) DO UPDATE SET count=count+1 WHERE count<200 RETURNING count`)
+          .bind('reviews-'+new Date().toISOString().slice(0,10)).first();
+        if(!budget) return json({error:'Dagens gräns för nya recensioner är nådd. Läs recensionen hos Vinlocus.'},429);
+        const value=await fetchReviewText({path,query:review.wineBottleName});
+        await env.DB.prepare('INSERT OR IGNORE INTO review_text(path,payload) VALUES(?,?)').bind(path,JSON.stringify(value)).run();
+        return json(value);
+      }
       if(url.pathname==='/api/wines'&&request.method==='GET') {
         const value=await snapshot(env,id);
         return value?json(value):json({error:'Butikens viner har inte hämtats ännu.'},404);

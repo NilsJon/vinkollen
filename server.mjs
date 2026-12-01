@@ -5,6 +5,7 @@ import path from 'node:path';
 import { ReviewStore } from './lib/review-store.mjs';
 import { syncStore } from './lib/catalog.mjs';
 import { getDirectory, resolveStore, searchStores, storeFiles, validateStoreId } from './lib/stores.mjs';
+import { fetchReviewText } from './lib/review-text.mjs';
 
 const root = path.resolve(fileURLToPath(new URL('./public/', import.meta.url)));
 const snapshots = new Map();
@@ -12,6 +13,7 @@ let pending = null;
 let pendingStore = null;
 const refreshTimes = new Map();
 const progress = new Map();
+const reviewTexts = new Map();
 async function readSnapshot(id) {
   for (const file of [storeFiles(id).snapshotFile, ...(id === '0165' ? [new URL('./data/snapshot.json', import.meta.url)] : [])]) {
     try {
@@ -37,6 +39,20 @@ const server = http.createServer(async (req, res) => {
     }
     const storeId = url.pathname.startsWith('/api/')
       ? validateStoreId(url.searchParams.get('storeId') ?? '0165') : '0165';
+    if(url.pathname==='/api/review' && req.method==='GET') {
+      const productId=url.searchParams.get('productId')??'';
+      if(!/^\d{1,32}$/.test(productId)) return json(res,400,{error:'Ogiltig produkt.'});
+      const snapshot=await readSnapshot(storeId);
+      const wine=snapshot?.wines.find(w=>w.id===productId);
+      if(!wine?.rating?.url) return json(res,404,{error:'Ingen säker recension finns för vinet.'});
+      const sourcePath=new URL(wine.rating.url).pathname;
+      if(!reviewTexts.has(sourcePath)) {
+        const review=reviews.findByArticles([wine.number,wine.shortNumber],{importId:snapshot.ratings.id}).find(r=>r.wineBottleUrl===sourcePath);
+        if(!review) return json(res,404,{error:'Recensionens källreferens saknas.'});
+        reviewTexts.set(sourcePath,await fetchReviewText({path:sourcePath,query:review.wineBottleName}));
+      }
+      return json(res,200,reviewTexts.get(sourcePath));
+    }
     if (url.pathname === '/api/wines' && req.method === 'GET') {
       const snapshot = await readSnapshot(storeId);
       if (!snapshot) return json(res, 404, { error: 'Butikens viner har inte hämtats ännu.' });
@@ -80,7 +96,7 @@ const server = http.createServer(async (req, res) => {
     const filename = path.resolve(root, '.' + pathname);
     if (!filename.startsWith(root + path.sep)) return json(res, 403, { error: 'Åtkomst nekad.' });
     const content = await readFile(filename);
-    const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
+    const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.png': 'image/png' };
     res.writeHead(200, {
       'Content-Type': `${types[path.extname(filename)] ?? 'application/octet-stream'}; charset=utf-8`,
       'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin',

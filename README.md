@@ -72,7 +72,15 @@ det kommandot kräver den lokala provfilen och är valfritt.
   och kombineras med övriga filter över hela butikslistan. Etiketten hämtas
   från samma recension och årgång som poängen; priset vid provningen visas intill
   när det finns. Detta är källans historiska omdöme, inte en ny beräkning på dagens pris.
-- Inga recensionstexter kopieras till gränssnittet. Bedömningen länkar till källan.
+- Klicka eller tryck på ett betygsatt kort (eller ”Läs recension”) för att vända
+  till recensionen. Texten hämtas först när den öppnas och exakt källsökväg måste
+  matcha den valda bedömningen. Årgångsmarkering, källänk och attribution visas.
+  Tangentbord fungerar via knapparna och Escape vänder tillbaka. Reducerad rörelse
+  respekteras. Kort utan säker bedömning har ingen recensionsbaksida.
+- Prisfiltret har min- och maxhandtag, tangentbordsstöd samt numeriska fält för
+  exakta belopp. Hela butikens prisintervall visas som standard. Min kan inte
+  passera max; ”Rensa filter” återställer hela intervallet. Filtret kombineras med
+  prisvärdhet och övriga filter innan visningen delas upp i kortomgångar.
 - ”Hela butiken” avser API:ets butikssortiment vid hämtningen, inte en garanti
   för fysiskt hyllsaldo eller att en viss årgång står i butiken.
 
@@ -156,7 +164,13 @@ ingenting mitt i registret ändrades under hämtningen.
 
 Registret lagrar namn, producent, artikelreferens, volym, årgång, poäng,
 prisvärdhet, pris vid provningen, publiceringsdatum och källsökväg. Importformatet
-är versionerat: ett äldre register utan prisvärdhet förnyas med `--new --all`. Inga recensionstexter eller bilder sparas.
+är versionerat: ett äldre register utan prisvärdhet förnyas med `--new --all`.
+Den breda importen sparar inga recensionstexter eller bilder. Separat från importen
+hämtas öppnade recensioner vid behov och sparas i `review_text` i D1 (lokalt i
+Node-servern används en minnescache). Källsökvägen är cachenyckel och delas mellan
+butiker. Högst 200 nya recensionshämtningar per UTC-dygn tillåts i drift; redan
+cachade texter kräver inga nya Vinlocus-anrop. Sökningen är begränsad till tio
+sidor och visar aldrig text från en annan recension som reserv.
 Indexet på artikelnummer kan läsas med `ReviewStore.findByArticles()`. Normalt
 väljer det senaste **slutförda** generationen; en halvfärdig import ersätter inte
 en tidigare komplett generation. Hemsidans butiksuppdatering använder detta index.

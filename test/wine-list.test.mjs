@@ -23,5 +23,14 @@ test('value filtering uses exact categories over the full store before display s
 });
 test('value filter combines with price, category, vintage, organic and search',()=>{
  const wines=[wine(1,3,{name:'Sökvin'}),wine(2,3,{price:200,name:'Sökvin'}),wine(3,3,{category:'Vitt vin',name:'Sökvin'}),wine(4,3,{organic:false,name:'Sökvin'}),wine(5,3,{name:'Annat'}),wine(6,3,{name:'Sökvin',rating:{points:19,sameVintage:false,value:{code:3}}})];
- assert.deepEqual(selectWines(wines,{value:'3',price:'150',category:'red',organic:true,sameVintage:true,query:'sökvin'}).map(w=>w.id),[1]);
+ assert.deepEqual(selectWines(wines,{value:'3',priceMax:150,category:'red',organic:true,sameVintage:true,query:'sökvin'}).map(w=>w.id),[1]);
+});
+
+test('price interval includes both boundaries and works across the full list',()=>{
+ const wines=[wine(1,3,{price:99}),wine(2,3,{price:100}),wine(3,3,{price:150}),wine(4,3,{price:200}),wine(5,3,{price:201})];
+ assert.deepEqual(selectWines(wines,{priceMin:100,priceMax:200,sort:'price-asc'}).map(w=>w.id),[2,3,4]);
+ assert.deepEqual(selectWines(wines,{priceMin:150,priceMax:150}).map(w=>w.id),[3]);
+ assert.equal(selectWines(wines,{priceMin:201,priceMax:100}).length,0);
+ assert.equal(selectWines(wines).length,5);
+ assert.deepEqual(selectWines(wines,{priceMax:100}).map(w=>w.id),[1,2]);
 });

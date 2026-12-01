@@ -6,7 +6,7 @@ import {beginJob,advanceJob,latestJob,snapshot} from '../cloudflare/jobs.mjs';
 import worker from '../cloudflare/worker.mjs';
 // Exercise actual SQL, transactions, indexes and matching offline.
 function database() {
- const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('../migrations/0001_cloud.sql',import.meta.url),'utf8'));
+ const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('../migrations/0001_cloud.sql',import.meta.url),'utf8'));sqlite.exec(readFileSync(new URL('../migrations/0002_review_text.sql',import.meta.url),'utf8'));
  const db={prepare(sql) {let args=[];const st=sqlite.prepare(sql);return {bind(...values){args=values;return this;},async first(){return st.get(...args)??null;},async all(){return {results:st.all(...args)};},async run(){return {meta:st.run(...args)};}};},async batch(statements){sqlite.exec('BEGIN');try {const results=[];for(const s of statements)results.push(await s.run());sqlite.exec('COMMIT');return results;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
  return {db,sqlite};
 }
@@ -52,5 +52,18 @@ test('cloud API enforces same origin, validates IDs and never starts work on GET
  assert.equal((await worker.fetch(new Request('https://vin.example/api/load?storeId=0165'),env)).status,404);
  assert.equal(await latestJob(env.DB,store.id),null);
  assert.equal((await worker.fetch(new Request('https://vin.example/api/load?storeId=0165&advance=1',{method:'POST',headers:{Origin:'https://vin.example'}}),env)).status,409);
+ }finally{env.sqlite.close();}
+});
+
+test('review endpoint uses the selected store snapshot and persistent source cache',async()=>{
+ const env=await setup();try {
+ const path='/sv/vinlocus/provning/testvin-2024';
+ await env.DB.prepare('INSERT INTO items VALUES(?,?,?)').bind('seed','100',JSON.stringify({id:'100',rating:{url:'https://www.munskankarna.se'+path}})).run();
+ await env.DB.prepare('INSERT INTO snapshots VALUES(?,?,?)').bind(store.id,'seed',JSON.stringify({store,total:1})).run();
+ await env.DB.prepare('INSERT INTO review_text VALUES(?,?)').bind(path,JSON.stringify({text:'Cachad recension',url:'https://www.munskankarna.se'+path})).run();
+ const result=await worker.fetch(new Request('https://vin.example/api/review?storeId=0165&productId=100'),env);
+ assert.equal(result.status,200);assert.equal((await result.json()).text,'Cachad recension');
+ assert.equal((await worker.fetch(new Request('https://vin.example/api/review?storeId=0166&productId=100'),env)).status,404);
+ assert.equal((await worker.fetch(new Request('https://vin.example/api/review?storeId=0165&productId=bad'),env)).status,400);
  }finally{env.sqlite.close();}
 });

@@ -191,3 +191,26 @@ Sort the complete matched selection before applying display pagination.
   768 and 1,440px showed no page-wide horizontal overflow.
 - The owner has connected Cloudflare Workers Builds to the GitHub repository;
   main-branch pushes now deploy automatically, separately from GitHub Actions CI.
+
+## Price interval, favicon and review cards, 2026-12-01
+
+- Typography was reduced to a middle step: ordinary copy about 14px, supporting
+  text and desktop controls about 13px, card titles 24px. Mobile inputs retain
+  16px to prevent automatic focus zoom. The stronger contrast is retained.
+- Price filtering now accepts inclusive min/max values. Two native range handles
+  share a rail and support pointer drag and keyboard arrows/Home/End. Numeric
+  inputs allow exact prices. Bounds follow the store's maximum price, crossing
+  handles clamp safely, and reset restores all products.
+- Local browser checks: store 0165 with Fynd and SEK 100–200 showed 71 products;
+  keyboard adjustment produced 101–199, crossing clamped to 199–199, and reset
+  restored 1,240. Pointer-dragging the upper handle changed it to SEK 1,400.
+- SVG/ICO favicons and an Apple touch icon reuse the site's existing v. mark.
+- Review cards flip only for matched ratings. The review endpoint resolves an
+  existing store/product and the exact selected source path; it does not accept
+  arbitrary upstream URLs or substitute another vintage. Review text is loaded
+  on demand and rendered as text, with attribution and source link.
+- D1 migration 0002 adds a separate per-source review-text cache. Bulk imports
+  remain text-free. New uncached lookups have a persistent budget of 200/day and
+  a maximum of ten upstream pages. Existing cached reviews are shared by stores.
+- Browser checks verified an actual review on desktop and mobile, keyboard
+  return via Escape, and no document overflow at 320, 390 and 768px.

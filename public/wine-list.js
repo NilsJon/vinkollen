@@ -14,12 +14,12 @@ function categoryKey(value) {
   return 'other';
 }
 
-export function selectWines(wines, { query = '', category = 'all', price = 'all', rated = false,
+export function selectWines(wines, { query = '', category = 'all', priceMin = 0, priceMax = Infinity, rated = false,
   sameVintage = false, organic = false, value = 'all', sort = 'rating' } = {}) {
   const search = fold(query.trim());
   return wines.filter(w =>
     (category === 'all' || categoryKey(w.category) === category)
-    && (price === 'all' || w.price <= Number(price))
+    && w.price >= priceMin && w.price <= priceMax
     && (!rated || w.rating)
     && (!sameVintage || w.rating?.sameVintage)
     && (!organic || w.organic)

@@ -1,0 +1,1 @@
+CREATE TABLE IF NOT EXISTS review_text (path TEXT PRIMARY KEY, payload TEXT NOT NULL);
