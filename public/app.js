@@ -301,11 +301,21 @@ const reviewRequests = new Map();
 function turnCard(card, open) {
   const front = card.querySelector('.card-front');
   const back = card.querySelector('.card-back');
-  if (!back) return;
+  if (!back || card.classList.contains('is-turning')) return;
   card.classList.toggle('is-flipped', open);
-  front.inert = open; back.inert = !open;
-  front.setAttribute('aria-hidden', String(open)); back.setAttribute('aria-hidden', String(!open));
-  card.querySelector(open ? '.unflip-card' : '.flip-card').focus({preventScroll:true});
+  const showFace = () => {
+    if (!card.isConnected) return;
+    card.classList.toggle('shows-back', open);
+    front.inert = open; back.inert = !open;
+    front.setAttribute('aria-hidden', String(open)); back.setAttribute('aria-hidden', String(!open));
+    card.querySelector(open ? '.unflip-card' : '.flip-card').focus({preventScroll:true});
+  };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) showFace();
+  else {
+    card.classList.add('is-turning');
+    setTimeout(showFace, 200);
+    setTimeout(() => card.classList.remove('is-turning'), 400);
+  }
   if (open) {
     const rect = card.getBoundingClientRect();
     if (rect.top < 16 || rect.bottom > innerHeight) card.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
@@ -328,7 +338,7 @@ $('#grid').addEventListener('click', async event => {
     reviewRequests.set(key, request);
     request.catch(() => reviewRequests.delete(key));
   }
-  try { const review = await reviewRequests.get(key); text.textContent = review.text; }
+  try { const review = await reviewRequests.get(key); text.textContent = review.text.replace(/<br\s*\/?\s*>/gi, '\n'); }
   catch (error) { text.textContent = error.message; }
 });
 $('#grid').addEventListener('keydown', event => {

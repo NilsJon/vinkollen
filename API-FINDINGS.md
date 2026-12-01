@@ -219,3 +219,8 @@ Sort the complete matched selection before applying display pagination.
   hashes CSS/JS contents into filenames, rewrites the module import and HTML,
   and deploys that coherent asset graph. Old and new clients can no longer use
   the same JavaScript URL for different application versions.
+- Fixed mirrored card faces by explicitly swapping visibility at the midpoint
+  of a positive-scale animation instead of depending on CSS 3D backface hiding.
+  Verified Dom Pérignon's review and return to the front, including at 390px
+  with no horizontal overflow. Reduced-motion mode swaps immediately. Source
+  line-break tags render as newlines while the review remains plain text.
