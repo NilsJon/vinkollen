@@ -1,4 +1,10 @@
 const fold = value => String(value).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Zero is ambiguous upstream: it can mean either a negative or no assessment.
+// Apply this at display time too, so older saved snapshots need no reimport.
+export function visibleValueRating(rating) {
+  const value = rating?.value;
+  return value && [1, 2, 3].includes(value.code) ? value : null;
+}
 function categoryKey(value) {
   const name = (value ?? '').toLowerCase();
   if (name.includes('mousserande')) return 'sparkling';
@@ -9,7 +15,7 @@ function categoryKey(value) {
 }
 
 export function selectWines(wines, { query = '', category = 'all', price = 'all', rated = false,
-  sameVintage = false, organic = false, sort = 'rating' } = {}) {
+  sameVintage = false, organic = false, value = 'all', sort = 'rating' } = {}) {
   const search = fold(query.trim());
   return wines.filter(w =>
     (category === 'all' || categoryKey(w.category) === category)
@@ -17,6 +23,7 @@ export function selectWines(wines, { query = '', category = 'all', price = 'all'
     && (!rated || w.rating)
     && (!sameVintage || w.rating?.sameVintage)
     && (!organic || w.organic)
+    && (value === 'all' || visibleValueRating(w.rating)?.code === Number(value))
     && (!search || fold([w.name, w.subtitle, w.country, w.region, w.producer, w.number, w.shortNumber].filter(Boolean).join(' ')).includes(search))
   ).sort((a, b) => {
     if (sort === 'price-asc') return a.price - b.price;

@@ -64,8 +64,12 @@ det kommandot kräver den lokala provfilen och är valfritt.
   och volym. Namnmatchningen är en försiktig heuristik, inte en garanti.
 - Föredrar bedömning för samma årgång; annan årgång märks tydligt. Vid flera
   bedömningar väljs den senast publicerade inom samma prioritet, inte den högsta.
-- Prisvärdhet visas separat från kvalitetspoängen: 0 = Ej prisvärt, 1 = Prisvärt,
-  2 = Mer än prisvärt, 3 = Fynd. Saknat värde ger ingen etikett. Etiketten hämtas
+- Prisvärdhet visas separat från kvalitetspoängen: 1 = Prisvärt,
+  2 = Mer än prisvärt, 3 = Fynd. Värdet 0 döljs tills vidare eftersom sök-API:t
+  använder det både när detaljsidan visar ”Ej prisvärt” och när klassning saknas.
+  Saknat värde ger ingen etikett. Äldre sparade listor hanteras på samma sätt utan
+  ny import eller extra detaljsidesanrop. Prisvärdhetsfiltret väljer exakt omdöme
+  och kombineras med övriga filter över hela butikslistan. Etiketten hämtas
   från samma recension och årgång som poängen; priset vid provningen visas intill
   när det finns. Detta är källans historiska omdöme, inte en ny beräkning på dagens pris.
 - Inga recensionstexter kopieras till gränssnittet. Bedömningen länkar till källan.
@@ -188,13 +192,14 @@ För att publicera kodändringar från denna dator:
 npm ci
 npm test
 npm run check:cloudflare
-npm run deploy
 git push origin main
 ```
 
-GitHub-push kör kontroller men publicerar inte automatiskt. `npm run deploy`
-publicerar kod och statiska filer; befintlig D1-data och serverhemligheten bevaras.
-En ny dator behöver `npx wrangler login` först. Använd Node 24 eller senare.
+Cloudflare Workers Builds är kopplat till repot: push till `main` testar och
+publicerar automatiskt. GitHub Actions kör dessutom sina egna kontroller.
+`npm run deploy` finns kvar för manuell publicering; befintlig D1-data och
+serverhemligheten bevaras. För manuell publicering från en ny dator behövs
+`npx wrangler login` först. Använd Node 24 eller senare.
 
 Serverhemligheten hanteras separat och ska aldrig skrivas i källkod eller Git:
 

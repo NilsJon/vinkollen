@@ -171,3 +171,23 @@ Sort the complete matched selection before applying display pagination.
   20/day globally and one/store/hour; cached reads do not start a job.
 - Source-register refresh and deployment are separate manual operations for now.
   GitHub CI tests and checks the bundle; it does not automatically deploy.
+
+## Ambiguous zero values and readability, 2026-12-01
+
+- Exact current search responses returned `wineBottleRateCategorySymbol: 0` for
+  Beaucastel Rouge 2016, Salus Cabernet Sauvignon 2019 and Krug Edition 174.
+  The first two detail pages contain a product-specific
+  `c-wine-bottle__left-rate` block with `ws_0.svg` and “Ej prisvärt”; Krug does not.
+  A shared symbol legend appears on all pages and cannot establish a classification.
+- The frontend now suppresses zero assessments, including previously cached
+  snapshots. Quality scores remain visible. No extra detail-page fetches or
+  register reimport are performed; raw source values are retained.
+- Exact value filters 1/2/3 are applied to the full store before display slicing.
+  Browser verification on store 0165 found 125 Fynd, or 113 with price <= SEK 150;
+  resetting filters restored 1,240 products. No negative badge was rendered.
+- Body and input text use 16px at the default root size, supporting metadata uses
+  14–15px, and the muted color has greater contrast. Cards use three desktop
+  columns, two on tablet and one on narrow mobile. Layout checks at 320, 390,
+  768 and 1,440px showed no page-wide horizontal overflow.
+- The owner has connected Cloudflare Workers Builds to the GitHub repository;
+  main-branch pushes now deploy automatically, separately from GitHub Actions CI.

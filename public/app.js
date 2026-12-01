@@ -1,4 +1,4 @@
-import { selectWines } from './wine-list.js';
+import { selectWines, visibleValueRating } from './wine-list.js';
 const $ = selector => document.querySelector(selector);
 let data = null;
 let category = 'all';
@@ -19,7 +19,8 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&a
 function card(wine) {
   const rating = wine.rating;
   const vintageLabel = !rating?.vintage ? 'Provad årgång ej angiven' : `${rating.sameVintage ? '✓ Bedömd årgång' : '↳ Betyg för annan årgång'} ${rating.vintage}`;
-  const valueBadge = rating?.value ? `<div class="value-assessment value-${rating.value.code}"><span class="value-label">${escape(rating.value.label)}</span><span class="value-context">Vid provningen${rating.reviewedPrice ? ' · ' + formatNumber(rating.reviewedPrice) + ' kr' : ''}</span></div>` : '';
+  const value = visibleValueRating(rating);
+  const valueBadge = value ? `<div class="value-assessment value-${value.code}"><span class="value-label">${escape(value.label)}</span><span class="value-context">Vid provningen${rating.reviewedPrice ? ' · ' + formatNumber(rating.reviewedPrice) + ' kr' : ''}</span></div>` : '';
   const review = rating
     ? `<p class="review ${rating.sameVintage ? '' : 'other'}"><a href="${escape(rating.url)}" target="_blank" rel="noopener noreferrer">${escape(vintageLabel)} ↗</a></p>`
     : '<p class="review none">Ingen säker bedömning<br>i det hämtade underlaget</p>';
@@ -58,7 +59,7 @@ function render() {
   const query = $('#search').value.trim();
   const wines = selectWines(data.wines, { query, category, price: $('#price').value,
     rated: $('#rated').checked, sameVintage: $('#vintage').checked,
-    organic: $('#organic').checked, sort: $('#sort').value });
+    organic: $('#organic').checked, value: $('#value').value, sort: $('#sort').value });
   const rated = wines.filter(w => w.rating).length;
   $('#count').textContent = `${wines.length} ${wines.length === 1 ? 'vin' : 'viner'} · ${rated} med bedömning`;
   $('#loaded').textContent = data.storeComplete
@@ -69,7 +70,7 @@ function render() {
     : 'Ett begränsat butiksurval visas tills hela butiken och betygsregistret är färdighämtade. Betygen gäller den provade årgången. Butikssortiment är inte en garanti för aktuellt hyllsaldo.';
   $('#grid').innerHTML = wines.length ? wines.slice(0, visibleCount).map(card).join('') : '<div class="empty"><strong>Inga viner i just det här urvalet.</strong>Prova ett annat filter.</div>';
   $('#grid').setAttribute('aria-busy', String(busy));
-  $('#reset').hidden = category === 'all' && !query && $('#price').value === 'all' && !$('#rated').checked && !$('#vintage').checked && !$('#organic').checked;
+  $('#reset').hidden = category === 'all' && !query && $('#price').value === 'all' && $('#value').value === 'all' && !$('#rated').checked && !$('#vintage').checked && !$('#organic').checked;
   $('#refresh').disabled = busy;
   $('#more').hidden = wines.length <= visibleCount;
   $('#more').textContent = `Visa fler viner (${Math.min(visibleCount, wines.length)} av ${wines.length}) ↓`;
@@ -93,9 +94,9 @@ document.querySelectorAll('.tab').forEach(button => button.addEventListener('cli
 }));
 const resetPage = () => { visibleCount = 40; render(); };
 $('#search').addEventListener('input', resetPage);
-['price', 'rated', 'vintage', 'organic', 'sort'].forEach(id => $('#' + id).addEventListener('change', resetPage));
+['price', 'value', 'rated', 'vintage', 'organic', 'sort'].forEach(id => $('#' + id).addEventListener('change', resetPage));
 $('#reset').addEventListener('click', () => {
-  $('#search').value = ''; $('#price').value = 'all';
+  $('#search').value = ''; $('#price').value = 'all'; $('#value').value = 'all';
   ['rated','vintage','organic'].forEach(id => $('#' + id).checked = false);
   document.querySelector('[data-category="all"]').click();
 });
