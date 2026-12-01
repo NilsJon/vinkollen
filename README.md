@@ -172,34 +172,89 @@ Testerna skyddar mot felaktig matchning mellan vinidentiteter, förpackningar oc
 
 ## GitHub och nästa steg
 
-Projektet har `.gitignore` och en GitHub Actions-workflow som kör `npm test` vid
-push och pull requests. Inga API-nycklar, butikslistor eller datadumpar följer med.
-Skapa eller ange ett privat GitHub-repository och koppla dess URL som `origin`
-innan den första pushen. Ingen remote är konfigurerad ännu.
+Projektet finns på [GitHub](https://github.com/NilsJon/vinkollen). GitHub Actions
+installerar låsta beroenden, kör tester och bygger Worker-paketet utan publicering.
+Nycklar, databaser och datadumpar är ignorerade av Git.
 
-Det här är en lokal utvecklingsserver som bara lyssnar på loopback. Innan publik
-drift: klarlägg källornas återanvändningsvillkor, verifiera butikssortiment kontra
-fysiskt lager, lägg till delad cache och anropsbegränsning, samt flytta serverns
-fillagring till beständig lagring. För Cloudflare behöver serverrutterna anpassas
-till en Worker och lagringen exempelvis till D1. Ingen hosting är provisionerad.
+### Cloudflare-deployment
 
+Appen körs som Worker `vinkollen` med statiska filer från `public/` och en separat
+D1-databas. Domänen konfigureras i `wrangler.jsonc` som Custom Domain:
+`vin.goodbearconsulting.se`. Huvuddomänen påverkas inte.
 
-### Hostingförslag
+För att publicera kodändringar från denna dator:
 
-För målet om gratis hosting är mitt förslag Cloudflare Workers för frontend och
-API, med D1 för betygsregister, butikslistor och separata butikscacher. Workers
-kan servera de befintliga HTML/CSS/JS-filerna tillsammans med API-rutterna. D1 har
-en gratisnivå, men den faktiska förbrukningen behöver följas upp när appen körs.
+```sh
+npm ci
+npm test
+npm run check:cloudflare
+npm run deploy
+git push origin main
+```
 
-Den nuvarande `node:http`-servern och dess lokala filskrivning är inte direkt
-anpassade för denna miljö. Nästa hostingändring är därför konkret:
+GitHub-push kör kontroller men publicerar inte automatiskt. `npm run deploy`
+publicerar kod och statiska filer; befintlig D1-data och serverhemligheten bevaras.
+En ny dator behöver `npx wrangler login` först. Använd Node 24 eller senare.
 
-1. Flytta HTTP-rutterna till en Workers `fetch`-handler.
-2. Ersätt filcacher och synkrona SQLite-anrop med D1-frågor och färdiga butiksresultat.
-3. Flytta långvarig hämtning/import till återupptagbara jobb; sidöppning ska bara läsa cache.
-4. Lägg API-nyckeln som serverhemlighet, importera den befintliga databasen och
-   verifiera en privat förhandsvisning innan publik lansering.
+Serverhemligheten hanteras separat och ska aldrig skrivas i källkod eller Git:
 
-Ingen hostingresurs är skapad. Officiell dokumentation:
-[Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/)
-och [D1-priser och gratisnivå](https://developers.cloudflare.com/d1/platform/pricing/).
+```sh
+npx wrangler secret put SYSTEMBOLAGET_API_KEY
+```
+
+### Lagring och hämtning i drift
+
+- Betyg, butiksregister och färdiga butikslistor ligger i D1.
+- `/api/load` startar ett beständigt jobb och svarar med HTTP 202. Webbläsaren
+  avancerar jobbet en produktsida i taget och visar framsteg. Ett cron-jobb varje
+  minut kan fortsätta ett jobb även om fliken stängs; då går hämtningen långsammare.
+- Ett databaslås för varje jobb hindrar samtidiga körningar från att skriva över
+  varandra. Timeout återförsöks upp till tre gånger på samma sida. Antal och första
+  sidans identitet verifieras innan pekaren till den färdiga listan byts atomiskt.
+- Vid överlappande produkter används omvänd sortering för att hitta saknade
+  produkter. Ofullständiga listor publiceras aldrig över den tidigare listan.
+- Delad anropsbegränsning tillåter högst 20 nya butiksjobb per UTC-dygn och en
+  uppdatering per butik och timme. Läsning och byte till sparade butiker startar
+  inga nya jobb. Cloudflares konto- och gratisgränser gäller därutöver.
+- Vinlocus-registret och butiksregistret uppdateras tills vidare manuellt.
+  Sparade butikslistor uppdateras via knappen i appen. Koddeployment uppdaterar
+  inte själva källdatan.
+- Tidigare registergenerationer och butiksresultat behålls för att skydda pågående
+  jobb och tidigare kompletta listor. Vid längre drift behöver gamla, oanvända
+  generationer gallras efter säkerhetskopiering; lagringen är inte obegränsad.
+
+### Import och lokal Cloudflare-testning
+
+Exporten använder endast det senaste kompletta lokala betygsregistret samt
+kompletta butikslistor som matchats mot samma generation. Recensionstexter och
+API-nycklar ingår inte. SQL-filen sparas under ignorerade `data/cloudflare/`.
+Importera aldrig rådatabasen med alla tidigare generationer.
+
+```sh
+npm run export:cloudflare
+npm run db:local
+npm run seed:cloudflare:local > /tmp/vinkollen-seed-local.log
+npm run dev:cloudflare
+```
+
+För ny databas eller avsiktlig uppdatering av driftdata:
+
+```sh
+npm run db:remote
+npm run seed:cloudflare:remote > /tmp/vinkollen-seed-remote.log
+```
+
+Importen skriver tiotusentals rader och index. Kör den inte vid varje deployment;
+kontrollera D1:s dagskvoter innan större uppdateringar. Registergenerationen
+aktiveras sist i exporten. Äldre butikslistor anger fortfarande sin egen
+betygsgeneration tills de uppdateras. Befintliga driftjobb och deras listor raderas
+inte av exporten. När en lokal snapshot importeras avsiktligt ersätter den dock
+just den butikens publicerade lista.
+
+Den ursprungliga Node-servern (`npm run dev`) finns kvar för offlineutveckling
+med lokala JSON-filer och SQLite. Cloudflare-versionen testas med
+`npm run dev:cloudflare` och använder en separat lokal D1-databas.
+
+Officiell dokumentation: [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/),
+[Workers-gränser](https://developers.cloudflare.com/workers/platform/limits/) och
+[D1:s gratisnivå](https://developers.cloudflare.com/d1/platform/pricing/).

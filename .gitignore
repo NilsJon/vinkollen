@@ -11,3 +11,6 @@ data/*.sqlite
 data/*.sqlite-*
 data/*.tmp
 !data/.gitkeep
+.wrangler/
+.dev.vars
+.dev.vars.*

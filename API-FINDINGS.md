@@ -149,3 +149,25 @@ Sort the complete matched selection before applying display pagination.
   were rematched. Store 0165 now has 675 rated products, all with value symbols.
 - Source prices such as `2,649` use comma-grouped thousands and are parsed as
   SEK 2,649. Browser checks confirmed all four labels and the corrected price.
+
+## Cloudflare deployment, 2026-12-01
+
+- Worker `vinkollen` serves the unchanged frontend and a D1-backed API at
+  `https://vin.goodbearconsulting.se`. The custom-domain changeset had no DNS
+  conflicts; the apex domain was not changed.
+- D1 was seeded with 25,598 numerically referenced reviews from complete
+  generation 2 and six complete cached stores (5,502 products). The full registry
+  summary retains 27,795 reviews; nonnumeric references cannot match products.
+- Import wrote 87,814 rows including indexes. This is a substantial portion of
+  the free daily write allowance, so importing is separate from code deployment.
+- Fresh loading was verified from the published browser: Bjurholm (2418), 314
+  products, 108 rated. The complete result was then read via the custom domain.
+- Job pages persist in D1 with a lease, page checkpoint, idempotent product
+  inserts, reverse-sort reconciliation and first-page/count checks. A snapshot
+  pointer is replaced only after verification. Three consecutive failures on a
+  page leave the previous list in place.
+- The browser advances an active job with same-origin POSTs. A minute cron can
+  resume one page when the browser closes. Persistent limits cap new jobs at
+  20/day globally and one/store/hour; cached reads do not start a job.
+- Source-register refresh and deployment are separate manual operations for now.
+  GitHub CI tests and checks the bundle; it does not automatically deploy.

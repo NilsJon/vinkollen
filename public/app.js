@@ -116,8 +116,15 @@ async function load(target = data?.store ?? {id: selectedStoreId, label: `Butik 
   render();
   const timer = setInterval(() => { pollStatus().catch(() => {}); }, 1500);
   try {
-    const response = await fetch(`/api/load?storeId=${encodeURIComponent(target.id)}`, { method: 'POST' });
-    const next = await response.json();
+    let response = await fetch(`/api/load?storeId=${encodeURIComponent(target.id)}`, { method: 'POST' });
+    let next = await response.json();
+    // Cloud hosting checkpoints one page at a time; the local server still
+    // returns the complete snapshot in its original single response.
+    while (response.status === 202 && next.pending) {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      response = await fetch(`/api/load?storeId=${encodeURIComponent(target.id)}&advance=1`, {method:'POST'});
+      next = await response.json();
+    }
     if (!response.ok) throw new Error(next.error ?? 'Hämtningen misslyckades.');
     if (next.store?.id !== target.id) throw new Error('Svaret tillhör en annan butik.');
     acceptSnapshot(next);
