@@ -154,3 +154,13 @@ test('reviews without numeric article references do not inflate the indexed regi
  assert.equal((await ratingSyncStatus(env.DB)).added,1);
  }finally{env.sqlite.close();}
 });
+
+test('empty and truncated upstream responses cannot mark a populated registry as updated',async()=>{
+ for(const body of [{total:0,result:[]},{total:100,result:[fresh]}]) {
+ const env=await setup();try {
+ await tickRatingSync(env,{now:NOW,fetchImpl:async()=>Response.json(body)});
+ const status=await ratingSyncStatus(env.DB);assert.ok(status.error);assert.equal(status.lastSuccess,null);assert.equal(status.nextRun,null);assert.ok(status.retryAt);
+ assert.equal((await readMeta(env.DB,'registry')).savedReviews,1);
+ }finally{env.sqlite.close();}
+ }
+});

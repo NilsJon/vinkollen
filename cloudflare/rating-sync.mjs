@@ -43,7 +43,9 @@ export async function ratingSyncStatus(db) {
   if(!row) return null;
   const state=JSON.parse(row.state);
   return {running:row.status==='running',phase:state.phase??'idle',lastSuccess:row.last_success,
-    nextRun:new Date(row.next_run).toISOString(),error:row.error,added:state.added??0,rematched:state.rematched??0};
+    nextRun:row.status==='idle'&&row.next_run?new Date(row.next_run).toISOString():null,
+    retryAt:row.error&&row.next_run?new Date(row.next_run).toISOString():null,
+    error:row.error,added:state.added??0,rematched:state.rematched??0};
 }
 
 // One bounded step per invocation. Both the schedule and manual maintenance use
@@ -73,6 +75,7 @@ export async function tickRatingSync(env,{now=Date.now(),fetchImpl=fetch}={}) {
     if(state.phase==='fetch' || state.phase==='verify') {
       if(state.offset>5000) throw new Error('Veckohämtningen nådde säkerhetsgränsen på 5 000 poster.');
       const value=await page(state.phase==='verify'?0:state.offset,fetchImpl);
+      if(value.total===0 && registry.savedReviews>0) throw new Error('Vinlocus returnerade ett oväntat tomt register.');
       if(state.phase==='verify') {
         if(value.head!==state.head || value.total!==state.total) {
           if(++state.restarts>3) throw new Error('Vinlocus-listan ändrades upprepade gånger under hämtningen.');

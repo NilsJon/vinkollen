@@ -263,3 +263,10 @@ Sort the complete matched selection before applying display pagination.
   `fetchedAt`. Watermark/last success advance only after rematching completes.
   A minute tick resumes bounded steps; Monday 03:00 UTC is the weekly schedule.
   Failed steps replay the last durable checkpoint with exponential backoff.
+- Initial production catch-up completed on 2026-12-13: ten pages plus head
+  verification, 137 newly indexed source paths and 85 rematched store products.
+  The displayed registry now contains 27,932 assessments. Store 0165 retains
+  1,240 products and its original November 10 catalog timestamp; 0102 retains
+  1,365 products and its November 29 timestamp. No Systembolaget requests were
+  used for this catch-up. The first automatic weekly run is December 14 03:00
+  UTC. Both configured triggers were confirmed through Cloudflare's API.
