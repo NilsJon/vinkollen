@@ -241,3 +241,25 @@ Sort the complete matched selection before applying display pagination.
   Local browser verification: Dom Pérignon changed from 27/03 in Folkungagatan
   to 02/04 in Fältöversten. At 390px both signs fit without page overflow and
   remain visible after opening and closing the review.
+
+### Weekly incremental rating updates (2026-12-13)
+
+- Live probes confirmed default/empty `sortOrder` equals
+  `WineBottleActivityPublished desc` on the first 50 results. Explicit descending
+  publication-date order is used by the scheduled importer. `pageIndex` is an
+  item offset; the worker reads 25 records per step.
+- Migration 0004 adds a leased singleton job, staged source records and a durable
+  rematch queue. The initial cutoff is seven days before the last complete
+  import; later cutoffs use the last successfully imported publication date.
+  The cutoff day is included in full. Changed first-page membership/total
+  restarts staging before publishing; existing source paths are never replaced.
+- The deployed registry indexes numeric Systembolaget references. New records
+  without them are skipped, since they cannot be matched to store products.
+- New records, a rating revision and affected-item queue are published together
+  in one D1 transaction. Store-page writes check this revision and retry if a
+  concurrent import changed it. Rematching preserves product data and uses the
+  existing vintage/identity/volume rules. No Systembolaget fetch is involved.
+- Final success updates snapshot rating metadata without altering the store's
+  `fetchedAt`. Watermark/last success advance only after rematching completes.
+  A minute tick resumes bounded steps; Monday 03:00 UTC is the weekly schedule.
+  Failed steps replay the last durable checkpoint with exponential backoff.

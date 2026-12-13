@@ -55,24 +55,32 @@ export async function advanceJob(env,id,{fetchImpl=fetch}={}) {
       const count=await env.DB.prepare('SELECT count(*) n FROM items WHERE job_id=?').bind(id).first();
       if(count.n!==state.total) throw new Error('Butikens hela sortiment kunde inte verifieras.');
       const at=new Date().toISOString();
+      const currentRegistry=await readMeta(env.DB,'registry');
       const snapshot={store:state.store,fetchedAt:at,total:state.total,totalPages:state.totalPages,
-        pagesLoaded:Array.from({length:state.totalPages},(_,i)=>i+1),storeComplete:true,ratingsComplete:true,failures:[],ratings:state.registry,matchedAt:at};
+        pagesLoaded:Array.from({length:state.totalPages},(_,i)=>i+1),storeComplete:true,ratingsComplete:true,failures:[],ratings:currentRegistry?.id===state.registry.id?currentRegistry:state.registry,matchedAt:at};
       state.phase='complete';state.loaded=state.total;
       await env.DB.batch([
-        env.DB.prepare(`INSERT INTO snapshots(store_id,job_id,payload) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM jobs WHERE id=? AND token=?)
-          ON CONFLICT(store_id) DO UPDATE SET job_id=excluded.job_id,payload=excluded.payload`).bind(state.store.id,id,JSON.stringify(snapshot),id,token),
+        env.DB.prepare(`INSERT INTO snapshots(store_id,job_id,payload) SELECT ?,?,json_set(?,'$.ratings',json(CASE WHEN json_extract((SELECT payload FROM meta WHERE key='registry'),'$.id')=? THEN (SELECT payload FROM meta WHERE key='registry') ELSE ? END)) WHERE EXISTS(SELECT 1 FROM jobs WHERE id=? AND token=?)
+          ON CONFLICT(store_id) DO UPDATE SET job_id=excluded.job_id,payload=excluded.payload`).bind(state.store.id,id,JSON.stringify(snapshot),state.registry.id,JSON.stringify(state.registry),id,token),
         env.DB.prepare("UPDATE jobs SET status='complete',state=?,token=NULL,lease_until=0,error=NULL WHERE id=? AND token=?").bind(JSON.stringify(state),id,token),
       ]);
       return;
     }
     if(state.total===null) {state.total=data.metadata.docCount;state.totalPages=Math.max(1,data.metadata.totalPages);state.firstFingerprint=await fingerprint(data.products);}
+    const pageRegistry=await readMeta(env.DB,'registry');
+    if(pageRegistry?.id!==state.registry.id) throw new Error('Betygsregistrets generation ändrades under butikshämtningen.');
+    const revision=pageRegistry.revision??null;
     const refs=[...new Set(data.products.flatMap(p=>[p.productNumberShort,p.productNumber]).filter(x=>/^\d+$/.test(x??'')))];
     const reviews=refs.length ? (await env.DB.prepare(`SELECT payload FROM reviews WHERE generation=? AND article IN (${refs.map(()=>'?').join(',')})`)
       .bind(state.registry.id,...refs).all()).results.map(r=>JSON.parse(r.payload)) : [];
     const statements=data.products.map(p=>env.DB.prepare(`INSERT OR IGNORE INTO items(job_id,product_id,payload)
-      SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM jobs WHERE id=? AND token=?)`).bind(id,p.productId,JSON.stringify(matchProduct(p,reviews)),id,token));
+      SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM jobs WHERE id=? AND token=?) AND json_extract((SELECT payload FROM meta WHERE key='registry'),'$.revision') IS ?`).bind(id,p.productId,JSON.stringify(matchProduct(p,reviews)),id,token,revision));
     // Persist each page before advancing. Replaying a page is harmless.
     if(statements.length) await env.DB.batch(statements);
+    if(((await readMeta(env.DB,'registry'))?.revision??null)!==revision) {
+      await env.DB.prepare('UPDATE jobs SET token=NULL,lease_until=0 WHERE id=? AND token=?').bind(id,token).run();
+      return;
+    }
     const count=await env.DB.prepare('SELECT count(*) n FROM items WHERE job_id=?').bind(id).first();
     state.loaded=count.n;state.nextPage++;state.failures=0;
     if(state.nextPage>state.totalPages || (state.direction==='Descending'&&state.loaded===state.total)) {

@@ -1,16 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {DatabaseSync} from 'node:sqlite';
-import {readFileSync} from 'node:fs';
+import {database} from '../test-support/d1.mjs';
 import {beginJob,advanceJob,latestJob,snapshot} from '../cloudflare/jobs.mjs';
 import worker from '../cloudflare/worker.mjs';
 import {placement} from '../cloudflare/placement.mjs';
 // Exercise actual SQL, transactions, indexes and matching offline.
-function database() {
- const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('../migrations/0001_cloud.sql',import.meta.url),'utf8'));sqlite.exec(readFileSync(new URL('../migrations/0002_review_text.sql',import.meta.url),'utf8'));sqlite.exec(readFileSync(new URL('../migrations/0003_placements.sql',import.meta.url),'utf8'));
- const db={prepare(sql) {let args=[];const st=sqlite.prepare(sql);return {bind(...values){args=values;return this;},async first(){return st.get(...args)??null;},async all(){return {results:st.all(...args)};},async run(){return {meta:st.run(...args)};}};},async batch(statements){sqlite.exec('BEGIN');try {const results=[];for(const s of statements)results.push(await s.run());sqlite.exec('COMMIT');return results;}catch(e){sqlite.exec('ROLLBACK');throw e;}}};
- return {db,sqlite};
-}
 const store={id:'0165',label:'Testbutik',city:'Stockholm'};
 const product=i=>({productId:String(i),productNumber:String(i)+'01',productNumberShort:String(i),productNameBold:'Testvin',producerName:'Testproducent',volume:750,price:139,vintage:'2024'});
 const page=(products,total)=>({metadata:{docCount:total,totalPages:Math.ceil(total/30),nextPage:products.length===30?2:-1},products});

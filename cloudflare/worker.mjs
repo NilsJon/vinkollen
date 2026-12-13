@@ -2,6 +2,7 @@ import {storeId,searchStores,publicJob} from './domain.mjs';
 import {readMeta,latestJob,beginJob,advanceJob,snapshot} from './jobs.mjs';
 import {fetchReviewText} from '../lib/review-text.mjs';
 import {placement} from './placement.mjs';
+import {tickRatingSync,ratingSyncStatus} from './rating-sync.mjs';
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export default {
   async fetch(request,env) {
@@ -45,7 +46,7 @@ export default {
       }
       if(url.pathname==='/api/status'&&request.method==='GET') {
         const registry=await readMeta(env.DB,'registry');
-        return json({registry,activeRegistry:registry,refresh:publicJob(await latestJob(env.DB,id))});
+        return json({registry,activeRegistry:registry,ratingsSync:await ratingSyncStatus(env.DB),refresh:publicJob(await latestJob(env.DB,id))});
       }
       if(url.pathname==='/api/load'&&request.method==='POST') {
         const directory=await readMeta(env.DB,'directory');
@@ -72,6 +73,9 @@ export default {
     }
   },
   async scheduled(_event,env,ctx) {
+    // The Monday trigger starts the weekly job. Minute ticks resume bounded
+    // steps and catch up after missed schedules or the first deployment.
+    if(await tickRatingSync(env)) return;
     // One page per invocation also resumes jobs when their browser tab closes.
     const row=await env.DB.prepare("SELECT id FROM jobs WHERE status='running' AND lease_until<? ORDER BY created_at LIMIT 1").bind(Date.now()).first();
     if(row) ctx.waitUntil(advanceJob(env,row.id));

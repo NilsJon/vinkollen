@@ -240,9 +240,25 @@ npx wrangler secret put SYSTEMBOLAGET_API_KEY
 - Delad anropsbegränsning tillåter högst 20 nya butiksjobb per UTC-dygn och en
   uppdatering per butik och timme. Läsning och byte till sparade butiker startar
   inga nya jobb. Cloudflares konto- och gratisgränser gäller därutöver.
-- Vinlocus-registret och butiksregistret uppdateras tills vidare manuellt.
-  Sparade butikslistor uppdateras via knappen i appen. Koddeployment uppdaterar
-  inte själva källdatan.
+- Nya Vinlocus-bedömningar med Systembolaget-artikelnummer hämtas automatiskt
+  varje måndag kl. 03.00 UTC (04.00 svensk vintertid, 05.00 sommartid).
+  Första körningen hämtar ikapp från den senaste kompletta registerimporten.
+  Publiceringsdatum sorteras fallande och hämtningen inkluderar sju dagars
+  överlapp. Befintliga källsidor ändras inte; gamla recensioner genomsöks inte.
+- Veckojobbet sparar en sida åt gången och fortsätter på minutkörningarna.
+  Första sidan kontrolleras igen innan nya bedömningar förs in. D1-lås,
+  transaktioner och återförsök med ökande väntetid skyddar vid avbrott.
+  Endast berörda viner i publicerade eller pågående butiksjobb matchas om;
+  ingen ny sortimentshämtning görs från Systembolaget. Butikspriser, bilder,
+  sortiment och deras ursprungliga hämtningstid behålls.
+- `/api/status` visar `ratingsSync` med fas, fel, senaste lyckade uppdatering,
+  nästa körning samt antal nya bedömningar och ommatchade butiksprodukter.
+  Senaste lyckade datum och vattenmärke flyttas först när alla steg är klara.
+  Schemat ligger i `wrangler.jsonc`; ingen separat server eller extern
+  schemaläggare behövs. Små steg begränsar CPU-arbetet per Worker-körning;
+  kontoövergripande gratiskvoter gäller fortfarande.
+- Butiksregistret uppdateras tills vidare manuellt. Sparade butikslistor
+  uppdateras via knappen i appen. Koddeployment hämtar inte om sortimentet.
 - Tidigare registergenerationer och butiksresultat behålls för att skydda pågående
   jobb och tidigare kompletta listor. Vid längre drift behöver gamla, oanvända
   generationer gallras efter säkerhetskopiering; lagringen är inte obegränsad.
