@@ -176,3 +176,13 @@ body { font-size: .875rem; line-height: 1.5; }
   .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .price-filter { grid-column: 1 / -1; }
 }
+
+/* Give common budgets more room and keep size selection close to price. */
+.filters { grid-template-columns: minmax(300px, 1.4fr) repeat(3, minmax(0, 1fr)); gap: 18px; }
+.filter-checks { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 26px; }
+.price-scale { display: flex; justify-content: space-between; padding: 0 10px; font-size: .75rem; color: var(--muted); position: relative; }
+.price-scale span:nth-child(2) { position: absolute; left: 50%; transform: translateX(-50%); }
+@media (max-width: 1000px) {
+  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .price-filter { grid-column: 1 / -1; }
+}

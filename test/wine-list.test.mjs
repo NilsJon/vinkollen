@@ -34,3 +34,11 @@ test('price interval includes both boundaries and works across the full list',()
  assert.equal(selectWines(wines).length,5);
  assert.deepEqual(selectWines(wines,{priceMax:100}).map(w=>w.id),[1,2]);
 });
+
+test('75cl size filter excludes highly rated small formats before sorting and display slicing',()=>{
+ const wines=[wine(1,3,{volume:187,price:150,rating:{points:20}}),wine(2,3,{volume:750,price:249,rating:{points:16}}),wine(3,3,{volume:1500,price:250}),wine(4,3,{volume:375,price:100}),wine(5,3,{volume:750,price:251}),wine(6,3,{volume:null})];
+ assert.deepEqual(selectWines(wines,{size:'750',priceMax:250}).map(w=>w.id),[2]);
+ assert.deepEqual(selectWines(wines,{size:'750-plus',priceMax:250,sort:'price-asc'}).map(w=>w.id),[2,3]);
+ assert.deepEqual(selectWines(wines,{size:'small',sort:'price-asc'}).map(w=>w.id),[4,1]);
+ assert.equal(selectWines(wines).length,6);
+});

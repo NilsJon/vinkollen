@@ -1,4 +1,4 @@
-import { selectWines, visibleValueRating } from './wine-list.js';
+import { selectWines, visibleValueRating, priceMidpoint, priceToPosition, positionToPrice } from './wine-list.js';
 const $ = selector => document.querySelector(selector);
 let data = null;
 let category = 'all';
@@ -73,17 +73,28 @@ async function drainPlacements() {
 
 function syncPriceControls() {
   const maximum = priceMax ?? priceCeiling;
-  for (const [id, value] of [['price-min', priceMin], ['price-max', maximum], ['price-min-slider', priceMin], ['price-max-slider', maximum]]) {
+  for (const [id, value] of [['price-min', priceMin], ['price-max', maximum]]) {
     const input = $('#' + id);
     input.max = priceCeiling;
     if (editingPriceInput !== id) input.value = value;
     input.setAttribute('aria-valuetext', `${formatNumber(value)} kronor`);
   }
+  for (const [bound, value] of [['min', priceMin], ['max', maximum]]) {
+    const input = $(`#price-${bound}-slider`);
+    input.value = priceToPosition(value, priceCeiling) * 10000;
+    input.setAttribute('aria-valuenow', value);
+    input.setAttribute('aria-valuetext', `${formatNumber(value)} kronor`);
+    input.setAttribute('aria-description', priceCeiling > 1000 ? 'Första halvan av reglaget är 0 till 500 kronor. Piltangenter ändrar priset en krona.' : 'Piltangenter ändrar priset en krona.');
+  }
   $('#price-summary').textContent = priceMin === 0 && priceMax === null ? 'Alla priser' : `${formatNumber(priceMin)}–${formatNumber(maximum)} kr`;
   $('#price-min-slider').setAttribute('aria-valuemax', maximum);
+  $('#price-min-slider').setAttribute('aria-valuemin', 0);
   $('#price-max-slider').setAttribute('aria-valuemin', priceMin);
-  $('.price-sliders').style.setProperty('--range-start', `${priceMin / priceCeiling * 100}%`);
-  $('.price-sliders').style.setProperty('--range-end', `${maximum / priceCeiling * 100}%`);
+  $('#price-max-slider').setAttribute('aria-valuemax', priceCeiling);
+  $('#price-scale-mid').textContent = formatNumber(priceMidpoint(priceCeiling));
+  $('#price-scale-max').textContent = `${formatNumber(priceCeiling)} kr`;
+  $('.price-sliders').style.setProperty('--range-start', `${priceToPosition(priceMin, priceCeiling) * 100}%`);
+  $('.price-sliders').style.setProperty('--range-end', `${priceToPosition(maximum, priceCeiling) * 100}%`);
 }
 
 function changePrice(bound, value) {
@@ -143,7 +154,7 @@ function render() {
   syncPriceControls();
   const wines = selectWines(data.wines, { query, category, priceMin, priceMax: priceMax ?? Infinity,
     rated: $('#rated').checked, sameVintage: $('#vintage').checked,
-    organic: $('#organic').checked, value: $('#value').value, sort: $('#sort').value });
+    organic: $('#organic').checked, value: $('#value').value, size: $('#size').value, sort: $('#sort').value });
   const rated = wines.filter(w => w.rating).length;
   $('#count').textContent = `${wines.length} ${wines.length === 1 ? 'vin' : 'viner'} · ${rated} med bedömning`;
   $('#loaded').textContent = data.storeComplete
@@ -155,7 +166,7 @@ function render() {
   $('#grid').innerHTML = wines.length ? wines.slice(0, visibleCount).map(card).join('') : '<div class="empty"><strong>Inga viner i just det här urvalet.</strong>Prova ett annat filter.</div>';
   document.querySelectorAll('.store-placement').forEach(node => placementObserver.observe(node));
   $('#grid').setAttribute('aria-busy', String(busy));
-  $('#reset').hidden = category === 'all' && !query && priceMin === 0 && priceMax === null && $('#value').value === 'all' && !$('#rated').checked && !$('#vintage').checked && !$('#organic').checked;
+  $('#reset').hidden = category === 'all' && !query && priceMin === 0 && priceMax === null && $('#value').value === 'all' && $('#size').value === 'all' && !$('#rated').checked && !$('#vintage').checked && !$('#organic').checked;
   $('#refresh').disabled = busy;
   $('#more').hidden = wines.length <= visibleCount;
   $('#more').textContent = `Visa fler viner (${Math.min(visibleCount, wines.length)} av ${wines.length}) ↓`;
@@ -179,9 +190,16 @@ document.querySelectorAll('.tab').forEach(button => button.addEventListener('cli
 }));
 const resetPage = () => { visibleCount = 40; render(); };
 $('#search').addEventListener('input', resetPage);
-['value', 'rated', 'vintage', 'organic', 'sort'].forEach(id => $('#' + id).addEventListener('change', resetPage));
+['value', 'size', 'rated', 'vintage', 'organic', 'sort'].forEach(id => $('#' + id).addEventListener('change', resetPage));
 for (const bound of ['min', 'max']) {
-  $(`#price-${bound}-slider`).addEventListener('input', event => changePrice(bound, event.target.valueAsNumber));
+  $(`#price-${bound}-slider`).addEventListener('input', event => changePrice(bound, positionToPrice(event.target.valueAsNumber / 10000, priceCeiling)));
+  $(`#price-${bound}-slider`).addEventListener('keydown', event => {
+    const current = bound === 'min' ? priceMin : priceMax ?? priceCeiling;
+    const values = {ArrowLeft:current-1, ArrowDown:current-1, ArrowRight:current+1, ArrowUp:current+1, PageDown:current-25, PageUp:current+25, Home:0, End:priceCeiling};
+    if (!(event.key in values)) return;
+    event.preventDefault();
+    changePrice(bound, values[event.key]);
+  });
   $(`#price-${bound}`).addEventListener('input', event => {
     if (!Number.isFinite(event.target.valueAsNumber)) return;
     editingPriceInput = event.target.id;
@@ -192,13 +210,13 @@ for (const bound of ['min', 'max']) {
 $('.price-sliders').addEventListener('pointerdown', event => {
   if (event.target !== event.currentTarget) return; // Native thumbs handle dragging.
   const rect = event.currentTarget.getBoundingClientRect();
-  const value = Math.max(0, Math.min(1, (event.clientX - rect.left - 10) / (rect.width - 20))) * priceCeiling;
-  const bound = Math.abs(value - priceMin) < Math.abs(value - (priceMax ?? priceCeiling)) ? 'min' : 'max';
-  changePrice(bound, value);
+  const position = Math.max(0, Math.min(1, (event.clientX - rect.left - 10) / (rect.width - 20)));
+  const bound = Math.abs(position - priceToPosition(priceMin, priceCeiling)) < Math.abs(position - priceToPosition(priceMax ?? priceCeiling, priceCeiling)) ? 'min' : 'max';
+  changePrice(bound, positionToPrice(position, priceCeiling));
   $(`#price-${bound}-slider`).focus();
 });
 $('#reset').addEventListener('click', () => {
-  $('#search').value = ''; priceMin = 0; priceMax = null; $('#value').value = 'all';
+  $('#search').value = ''; priceMin = 0; priceMax = null; $('#value').value = 'all'; $('#size').value = 'all';
   ['rated','vintage','organic'].forEach(id => $('#' + id).checked = false);
   document.querySelector('[data-category="all"]').click();
 });

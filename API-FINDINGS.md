@@ -270,3 +270,22 @@ Sort the complete matched selection before applying display pagination.
   1,365 products and its November 29 timestamp. No Systembolaget requests were
   used for this catch-up. The first automatic weekly run is December 14 03:00
   UTC. Both configured triggers were confirmed through Cloudflare's API.
+
+### Size and budget filters
+
+- Added size filtering using existing `volume` (ml) in every saved snapshot:
+  all sizes, exactly 750ml, at least 750ml, or positive sizes below 750ml.
+  This is a volume filter, not an inferred bottle/box packaging classification.
+  It applies before rating sorting and the 40-card display limit, and reset
+  clears it. No catalog refresh or additional upstream calls are required.
+- Ranges above SEK 1,000 reserve positions 0–50% for SEK 0–500, with the upper
+  half covering SEK 500 to the store ceiling. Smaller ranges stay linear.
+  The same forward/inverse mapping drives both thumbs, the selected rail and
+  nearest-thumb clicks. Labels show the midpoint and store maximum. Keyboard
+  arrows change actual prices by SEK 1; PageUp/Down by SEK 25. Numeric inputs
+  retain exact prices and handles clamp at each other.
+- Browser checks in Fältöversten: 75cl at <=250kr returned 803 products, all
+  displayed cards 75cl. ArrowLeft changed 250 to 249 and ArrowRight restored
+  250. Pointer dragging moved the upper thumb from the first quarter to the
+  midpoint (about SEK 500). Reset restored all 1,365 products. No document
+  overflow at 320px or 390px; desktop and mobile filter layouts inspected.

@@ -53,15 +53,17 @@
             <label for="price-max">Till <span><input id="price-max" type="number" min="0" max="1000" step="1" value="1000" inputmode="numeric" aria-label="Maxpris"> kr</span></label>
           </div>
           <div class="price-sliders">
-            <input id="price-min-slider" type="range" min="0" max="1000" step="1" value="0" aria-label="Lägsta pris">
-            <input id="price-max-slider" type="range" min="0" max="1000" step="1" value="1000" aria-label="Högsta pris">
+            <input id="price-min-slider" type="range" min="0" max="10000" step="1" value="0" aria-label="Lägsta pris">
+            <input id="price-max-slider" type="range" min="0" max="10000" step="1" value="10000" aria-label="Högsta pris">
           </div>
+          <div class="price-scale" aria-hidden="true"><span>0</span><span id="price-scale-mid">500</span><span id="price-scale-max">1 000 kr</span></div>
         </fieldset>
+        <label class="select-label">Storlek <select id="size"><option value="all">Alla storlekar</option><option value="750">75 cl · helflaska</option><option value="750-plus">75 cl eller större</option><option value="small">Under 75 cl</option></select></label>
         <label class="select-label">Prisvärdhet <select id="value"><option value="all">Alla omdömen</option><option value="3">Fynd</option><option value="2">Mer än prisvärt</option><option value="1">Prisvärt</option></select></label>
         <label class="sort">Sortera efter <select id="sort"><option value="rating">Högst betyg</option><option value="price-asc">Lägst pris</option><option value="price-desc">Högst pris</option><option value="name">Namn A–Ö</option></select></label>
-        <label class="check"><input type="checkbox" id="rated"> Bara betygsatta</label>
+        <div class="filter-checks"><label class="check"><input type="checkbox" id="rated"> Bara betygsatta</label>
         <label class="check"><input type="checkbox" id="vintage"> Samma årgång</label>
-        <label class="check organic-filter"><input type="checkbox" id="organic"> Ekologiskt</label>
+        <label class="check organic-filter"><input type="checkbox" id="organic"> Ekologiskt</label></div>
       </div>
       <div class="notice" id="notice"><span aria-hidden="true">ⓘ</span><p>Första versionen visar ett begränsat butiksurval. Betygen gäller den provade årgången. Butikssortiment är inte en garanti för aktuellt hyllsaldo.</p></div>
       <p id="status" class="status" role="status" aria-live="polite"></p>
