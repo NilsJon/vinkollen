@@ -105,7 +105,10 @@ export async function tickRatingSync(env,{now=Date.now(),fetchImpl=fetch}={}) {
       state.phase='rematch';
       const updated={...registry,revision:state.run,syncing:true};
       await env.DB.batch([
-        env.DB.prepare(`UPDATE rating_sync_pending SET is_new=1 WHERE run=? AND ${guard} AND NOT EXISTS(SELECT 1 FROM reviews WHERE generation=? AND json_extract(payload,'$.wineBottleUrl')=rating_sync_pending.path)`).bind(state.run,token,state.generation),
+        // Unary + removes TEXT affinity on the outer column so SQLite can use
+        // both keys of the JSON expression index, rather than scan a generation
+        // for every staged review. Values are still compared as strings.
+        env.DB.prepare(`UPDATE rating_sync_pending SET is_new=1 WHERE run=? AND ${guard} AND NOT EXISTS(SELECT 1 FROM reviews WHERE generation=? AND json_extract(payload,'$.wineBottleUrl')=+rating_sync_pending.path)`).bind(state.run,token,state.generation),
         env.DB.prepare(`INSERT OR IGNORE INTO reviews(generation,id,article,payload) SELECT ?,'weekly:'||path,article,payload FROM rating_sync_pending WHERE run=? AND is_new=1 AND ${guard}`).bind(state.generation,state.run,token),
         // Bump the revision in the same transaction. Store pages use this as a
         // write guard so a concurrent page cannot publish pre-import matches.

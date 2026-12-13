@@ -164,3 +164,11 @@ test('empty and truncated upstream responses cannot mark a populated registry as
  }finally{env.sqlite.close();}
  }
 });
+
+test('new-source lookup uses both index keys instead of scanning the generation per review',()=>{
+ const {sqlite}=database();try {
+ const query="EXPLAIN QUERY PLAN UPDATE rating_sync_pending SET is_new=1 WHERE run=? AND NOT EXISTS(SELECT 1 FROM reviews WHERE generation=? AND json_extract(payload,'$.wineBottleUrl')=+rating_sync_pending.path)";
+ const plan=sqlite.prepare(query).all('run',1).map(row=>row.detail).join('\n');
+ assert.match(plan,/reviews_source \(generation=\? AND <expr>=\?\)/);
+ }finally{sqlite.close();}
+});

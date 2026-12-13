@@ -68,6 +68,11 @@ export default {
       }
       return json({error:'Sidan finns inte.'},404);
     } catch(error) {
+      if(/D1.*free tier daily row (?:read|write) limit/i.test(error.message??'')) {
+        const now=Date.now(),reset=new Date(now);reset.setUTCHours(24,0,0,0);
+        return Response.json({error:'Dagens gratis databasgräns är nådd. Vinlistan blir tillgänglig igen efter kl. '+reset.toLocaleTimeString('sv-SE',{timeZone:'Europe/Stockholm',hour:'2-digit',minute:'2-digit'})+'.'},
+          {status:503,headers:{'Cache-Control':'no-store','Retry-After':String(Math.ceil((reset-now)/1000)),'X-Content-Type-Options':'nosniff'}});
+      }
       if(!error.status) console.error('API request failed',error.message);
       return json({error:error.status?error.message:'Ett serverfel inträffade. Försök igen om en stund.'},error.status??502);
     }

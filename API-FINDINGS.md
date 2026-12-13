@@ -289,3 +289,12 @@ Sort the complete matched selection before applying display pagination.
   250. Pointer dragging moved the upper thumb from the first quarter to the
   midpoint (about SEK 500). Reset restored all 1,365 products. No document
   overflow at 320px or 390px; desktop and mobile filter layouts inspected.
+- Production verification of the size-filter deployment exposed an exhausted
+  D1 daily read quota. The earlier weekly source-membership UPDATE used only
+  the generation prefix of `reviews_source`: SQLite's TEXT affinity on the
+  correlated `path` column prevented the JSON expression key from being used.
+  This scanned a generation per staged review. Removing that affinity with
+  unary `+` enables the full `(generation, expression)` lookup; an EXPLAIN QUERY
+  PLAN regression check verifies both keys. D1 quota errors now return HTTP 503,
+  Retry-After and a Swedish reset-time message. The already-consumed free quota
+  cannot be restored by a code deploy and resets at midnight UTC (01:00 CET).

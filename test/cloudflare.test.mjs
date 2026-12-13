@@ -95,3 +95,10 @@ test('placement budget caps new upstream lookups while cached placements remain 
  assert.equal((await placement(env,'0165','100')).section,'09');
  }finally{env.sqlite.close();}
 });
+
+test('daily D1 quota exhaustion returns a clear retryable response without leaking database errors',async()=>{
+ const env={DB:{prepare(){return{bind(){return this;},async first(){throw new Error("D1_ERROR: Your account has exceeded D1's free tier daily row read limit.");}};}}};
+ const result=await worker.fetch(new Request('https://vin.example/api/status'),env);
+ assert.equal(result.status,503);assert.ok(Number(result.headers.get('Retry-After'))>0);
+ assert.match((await result.json()).error,/databasgräns/);
+});
