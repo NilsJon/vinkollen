@@ -1,4 +1,4 @@
-import {storeId,searchStores,publicJob} from './domain.mjs';
+import {storeId,searchStores,publicJob,isD1QuotaError} from './domain.mjs';
 import {readMeta,latestJob,beginJob,advanceJob,snapshot} from './jobs.mjs';
 import {fetchReviewText} from '../lib/review-text.mjs';
 import {placement} from './placement.mjs';
@@ -49,26 +49,31 @@ export default {
         return json({registry,activeRegistry:registry,ratingsSync:await ratingSyncStatus(env.DB),refresh:publicJob(await latestJob(env.DB,id))});
       }
       if(url.pathname==='/api/load'&&request.method==='POST') {
-        const directory=await readMeta(env.DB,'directory');
-        const store=directory?.stores.find(s=>s.id===id);
-        if(!store) return json({error:'Butiken finns inte i butikslistan.'},404);
-        const existing=await latestJob(env.DB,id);
         // Continuation requests can only advance an existing job; a delayed tab
         // must never start another refresh after the old one has completed.
         if(url.searchParams.get('advance')==='1') {
-          if(existing?.status==='running') await advanceJob(env,existing.id);
-          const job=await latestJob(env.DB,id);
-          if(job?.status==='complete') return json(await snapshot(env,id));
-          if(job?.status==='error') return json({error:job.error??'Butikshämtningen misslyckades.'},502);
+          let job=await latestJob(env.DB,id);
           if(!job) return json({error:'Ingen hämtning pågår.'},409);
-          return json({pending:true,store,refresh:publicJob(job)},202);
+          if(job.status==='running' && job.lease_until<=Date.now()) {
+            await advanceJob(env,job.id);
+            job=await latestJob(env.DB,id);
+          }
+          if(job.status==='complete') return json(await snapshot(env,id));
+          if(job.status==='error') return json({error:job.error??'Butikshämtningen misslyckades.'},502);
+          const refresh=publicJob(job);
+          const remaining=Math.max(0,job.lease_until-Date.now());
+          const retryAfterMs=job.token?Math.min(1000,remaining):remaining;
+          return json({pending:true,store:refresh.store,refresh,retryAfterMs},202);
         }
+        const directory=await readMeta(env.DB,'directory');
+        const store=directory?.stores.find(s=>s.id===id);
+        if(!store) return json({error:'Butiken finns inte i butikslistan.'},404);
         const job=await beginJob(env,store);
         return json({pending:true,store,refresh:publicJob(job)},202);
       }
       return json({error:'Sidan finns inte.'},404);
     } catch(error) {
-      if(/D1.*free tier daily row (?:read|write) limit/i.test(error.message??'')) {
+      if(isD1QuotaError(error)) {
         const now=Date.now(),reset=new Date(now);reset.setUTCHours(24,0,0,0);
         return Response.json({error:'Dagens gratis databasgräns är nådd. Vinlistan blir tillgänglig igen efter kl. '+reset.toLocaleTimeString('sv-SE',{timeZone:'Europe/Stockholm',hour:'2-digit',minute:'2-digit'})+'.'},
           {status:503,headers:{'Cache-Control':'no-store','Retry-After':String(Math.ceil((reset-now)/1000)),'X-Content-Type-Options':'nosniff'}});
@@ -81,7 +86,7 @@ export default {
     // The Monday trigger starts the weekly job. Minute ticks resume bounded
     // steps and catch up after missed schedules or the first deployment.
     if(await tickRatingSync(env)) return;
-    // One page per invocation also resumes jobs when their browser tab closes.
+    // One bounded step also resumes jobs when their browser tab closes.
     const row=await env.DB.prepare("SELECT id FROM jobs WHERE status='running' AND lease_until<? ORDER BY created_at LIMIT 1").bind(Date.now()).first();
     if(row) ctx.waitUntil(advanceJob(env,row.id));
   }

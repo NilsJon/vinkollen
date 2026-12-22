@@ -22,3 +22,4 @@ export function publicJob(row) {
   return row ? {...JSON.parse(row.state), storeId:row.store_id, running:row.status==='running', error:row.error ?? null, jobId:row.id}
     : {phase:'idle',running:false};
 }
+export const isD1QuotaError = error => /D1.*free tier daily row (?:read|write) limit/i.test(error.message??'');

@@ -1,45 +1,72 @@
 # Vinkollen
 
-En lokal prototyp som kombinerar Systembolagets butiksurval med Munskänkarnas
-Vinlocus-bedömningar. Svenskt gränssnitt, sökning, vintyper, prisfilter,
-ekologiskt, årgångsfilter och sortering. Byggd med Node.js och vanlig HTML/CSS/JS;
-inga externa paket behövs.
+Vinkollen är en prototyp som kombinerar Systembolagets butikssortiment med
+Munskänkarnas Vinlocus-bedömningar. [Produktionssidan](https://vin.goodbearconsulting.se)
+körs på Cloudflare Workers med D1. Gränssnittet är vanlig HTML, CSS och JavaScript
+och delas av produktionsversionen och den lokala Node-servern.
 
-## Starta
+## Kom igång från en ny klon
 
-Kräver Node.js 22.13 eller senare. Importören använder Nodes inbyggda SQLite-stöd
-(Node kan skriva en `ExperimentalWarning` för SQLite); inga npm-paket behöver installeras.
+Använd Node 24, samma version som GitHub Actions. Node-servern och de lokala
+importskripten kräver minst Node 22.13. `npm ci` installerar Wrangler för
+Cloudflare-bygget och den lokala Worker-miljön.
 
 ```sh
-cp .env.example .env
-# Lägg till din Systembolaget-nyckel i .env.
+npm ci
+npm test
+npm run check:cloudflare
 npm run dev
 ```
 
-Öppna http://localhost:3000. Nyckeln används bara på servern. `.env`, lokala
-API-svar och den hämtade datan ignoreras av Git. Lägg aldrig nyckeln i frontendkoden.
+Öppna [localhost:3000](http://localhost:3000). Testerna och Worker-bygget kan
+köras utan API-nyckel, importerad data eller Cloudflare-inloggning. Om sidan
+visar ”Data saknas” i en ny klon behöver du lägga till en lokal vinlista.
+Git innehåller varken `.env` eller filerna under `data/`.
 
-För första datan i ett nytt checkout: importera hela Vinlocus-registret och hämta
-butiken. Dessa kommandon körs från projektmappen:
+### Välj lokal miljö
+
+| Kommando | Lagring | Använd för |
+| --- | --- | --- |
+| `npm run dev` | JSON-filer och SQLite under `data/` | Gränssnittet, lokal import och matchning |
+| `npm run dev:cloudflare` | Lokal D1 under `.wrangler/` | Worker-API:t, pågående butiksjobb och schemalagd synk. Se [lokal Cloudflare-testning](#lokal-cloudflare-testning) för att fylla databasen. |
+
+### Lägg till en lokal vinlista
+
+Om du redan har arbetat på en annan dator kan du kopiera över `data/stores.json`,
+`data/snapshots/` och vid behov `data/vinlocus.sqlite` och `data/store-*.json`
+från den gamla arbetskopian. En sparad vinlista kan visas utan API-nyckel.
+
+För att bygga upp datan från källorna, skapa `.env` från `.env.example` och
+lägg in din Systembolaget-nyckel där. Vinlocus kräver ingen nyckel. Den fulla
+importen kan ta flera minuter och går att återuppta.
 
 ```sh
+cp .env.example .env
+# Fyll i SYSTEMBOLAGET_API_KEY i .env innan du kör kommandona nedan.
 npm run import:vinlocus -- --all
-npm run sync:store
+npm run sync:store -- --store 0165
+npm run dev
 ```
 
-Den nuvarande arbetsmappen har dessutom en lokal ögonblicksbild. Den kan visas
-utan API-nyckel. `npm run seed` återskapar den från den ursprungliga
-`probe-results/systembolaget-store-0165-page-1.json` och nya Vinlocus-uppslag;
-det kommandot kräver den lokala provfilen och är valfritt.
+Butik `0165` är Folkungagatan 56. Vinlistan sparas i `data/snapshots/0165.json`.
+`npm run seed` kräver en äldre lokal provfil under `probe-results/` och används
+för att återskapa det ursprungliga provurvalet.
+
+## Hitta i koden
+
+- [`public/`](public/) innehåller gränssnittet. Pris, filter och sortering finns i [`public/wine-list.js`](public/wine-list.js).
+- [`server.mjs`](server.mjs) är det lokala Node-API:t. [`lib/match.mjs`](lib/match.mjs) delas av båda servermiljöerna och matchar produkter mot bedömningar.
+- [`cloudflare/worker.mjs`](cloudflare/worker.mjs) är produktions-API:t. Butikshämtningen ligger i [`cloudflare/jobs.mjs`](cloudflare/jobs.mjs), veckosynken i [`cloudflare/rating-sync.mjs`](cloudflare/rating-sync.mjs) och D1-schemat i [`migrations/`](migrations/).
+- [`test/`](test/) innehåller testerna. [`API-FINDINGS.md`](API-FINDINGS.md) samlar historiska API-observationer och driftanteckningar.
 
 ## Hur hemsidan fungerar
 
 - ”Byt butik” öppnar sökning på ort, namn, adress och fyrsiffrigt butiksnummer.
   Butikslistan cachelagras ett dygn; ombud och spärrade butiker filtreras bort.
   Ditt senaste lyckade val sparas i webbläsaren. Standard är Folkungagatan 56 (0165).
-- Sidöppning läser `GET /api/wines?storeId=0165` från vår server. Produkten och dess redan
-  matchade betyg finns i `data/snapshots/0165.json`; inga produkt- eller betygsanrop behövs.
-  Det äldre `data/snapshot.json` stöds som reserv för just butik 0165.
+- Sidöppning läser `GET /api/wines?storeId=0165`. Produkterna och deras matchade
+  betyg läses från D1 i produktion och från `data/snapshots/0165.json` i Node-servern.
+  Node-servern stöder även `data/snapshot.json` för butik 0165.
 - Vid butiksbyte ersätts vinlistan av en laddningsvy med den valda butikens namn.
   Första hämtningen förklaras och framsteg visas; den förra butikens kort är dolda.
   Vid fel går sidan tillbaka till den tidigare butiken.
@@ -47,13 +74,14 @@ det kommandot kräver den lokala provfilen och är valfritt.
   sökträffarna ändras. Gamla träffar ersätts först när det nya svaret är klart.
 - ”Uppdatera butiken” gör `POST /api/load?storeId=0165`. Servern hämtar **alla** produktsidor
   från Systembolaget, kontrollerar täckningen och matchar mot senaste kompletta
-  generationen i SQLite. Inga Vinlocus-anrop görs vid butiksuppdatering.
+  generationen i D1 eller lokal SQLite. En butiksuppdatering använder det sparade betygsregistret.
 - Produkterna hämtas i namnordning. Lika namn kan ge överlapp vid sidgränser;
   vid luckor kompletteras därför hämtningen i omvänd namnordning. Det unika
   produktantalet måste matcha källans totalantal innan underlaget används.
 - `GET /api/status?storeId=0165` visar pågående hämtning och betygsimport. Misslyckad
-  uppdatering lämnar den tidigare vinlistan kvar. Minst en minut krävs mellan
-  uppdateringar av samma butik via webbservern. Bara en butikshämtning körs åt gången.
+  uppdatering lämnar den tidigare vinlistan kvar. Den lokala Node-servern kör en
+  butikshämtning åt gången med minst en minut mellan uppdateringar av samma butik.
+  I produktion gäller [appens gränser och D1-kvoten](#d1-gratisnivå-i-produktion).
 - Sortering och filter omfattar **alla** hämtade produkter innan de första 40
   korten visas. ”Visa fler viner” visar 40 till ur samma lokala resultat, utan
   nya API-anrop. Topplistan är inte längre begränsad till första produktsidan.
@@ -188,7 +216,7 @@ Testerna skyddar mot felaktig matchning mellan vinidentiteter, förpackningar oc
 årgångar samt fel vid offsetberäkning, återupptagning, databastransaktioner,
 ändrat källinnehåll och upprepade sidor. Se `API-FINDINGS.md` för API-observationer.
 
-## GitHub och nästa steg
+## GitHub och produktion
 
 Projektet finns på [GitHub](https://github.com/NilsJon/vinkollen). GitHub Actions
 installerar låsta beroenden, kör tester och bygger Worker-paketet utan publicering.
@@ -205,20 +233,12 @@ Bygget kopierar statiska filer till ignorerade `data/deploy-public/` och använd
 innehållshashade namn för CSS och JavaScript, inklusive modulimporter. Det
 förhindrar att webbläsarens cache blandar olika kodversioner vid en uppdatering.
 
-För att publicera kodändringar från denna dator:
-
-```sh
-npm ci
-npm test
-npm run check:cloudflare
-git push origin main
-```
-
-Cloudflare Workers Builds är kopplat till repot: push till `main` testar och
-publicerar automatiskt. GitHub Actions kör dessutom sina egna kontroller.
-`npm run deploy` finns kvar för manuell publicering; befintlig D1-data och
-serverhemligheten bevaras. För manuell publicering från en ny dator behövs
-`npx wrangler login` först. Använd Node 24 eller senare.
+Push till `main` publicerar automatiskt genom Cloudflare Workers Builds. Kör
+`npm test` och `npm run check:cloudflare` före ändringar som ska publiceras.
+`npm run deploy` är alternativet för manuell publicering och kräver en
+Cloudflare-inloggning via `npx wrangler login`. Kodpublicering använder den
+befintliga D1-databasen och serverhemligheten. Databasmigrering och import körs
+separat när de behövs.
 
 Serverhemligheten hanteras separat och ska aldrig skrivas i källkod eller Git:
 
@@ -226,20 +246,36 @@ Serverhemligheten hanteras separat och ska aldrig skrivas i källkod eller Git:
 npx wrangler secret put SYSTEMBOLAGET_API_KEY
 ```
 
+### D1-gratisnivå i produktion
+
+- Cloudflares konto har **5 miljoner lästa rader och 100 000 skrivna rader per
+  UTC-dygn**. Indexuppdateringar kan räknas som extra skrivningar. Dagskvoten
+  återställs kl. 00.00 UTC (01.00 svensk vintertid, 02.00 sommartid).
+  [Cloudflares D1-kvoter](https://developers.cloudflare.com/d1/platform/pricing/)
+- Vinkollen begränsar nya butiksjobb till **20 per UTC-dygn** och **ett per butik
+  och timme**. Läsning av en redan sparad butik förbrukar läskvot men startar inget nytt jobb.
+- Kör experiment mot lokal D1. För en driftkontroll kan du läsa
+  [status för butik 0165](https://vin.goodbearconsulting.se/api/status?storeId=0165).
+  `refresh` visar butikshämtningen och `ratingsSync` visar den schemalagda betygssynken.
+  När dagskvoten nås kan API:t svara med HTTP 503 och visa när den återställs.
+- Inför en avsiktlig produktionsimport, kontrollera dagens förbrukning i
+  Cloudflare. Den första importen skrev **87 814 rader inklusive index**.
+  Se [driftanteckningarna](API-FINDINGS.md#cloudflare-deployment-2026-12-01).
+
 ### Lagring och hämtning i drift
 
 - Betyg, butiksregister och färdiga butikslistor ligger i D1.
 - `/api/load` startar ett beständigt jobb och svarar med HTTP 202. Webbläsaren
-  avancerar jobbet en produktsida i taget och visar framsteg. Ett cron-jobb varje
-  minut kan fortsätta ett jobb även om fliken stängs; då går hämtningen långsammare.
+  avancerar jobbet i omgångar med högst fem parallella produktsidor och får
+  uppdaterat förlopp i varje svar. Ett cron-jobb varje minut kan fortsätta även
+  om fliken stängs.
 - Ett databaslås för varje jobb hindrar samtidiga körningar från att skriva över
-  varandra. Timeout återförsöks upp till tre gånger på samma sida. Antal och första
-  sidans identitet verifieras innan pekaren till den färdiga listan byts atomiskt.
+  varandra. En omgång får upp till tre försök, med färre parallella sidor om
+  Systembolaget begränsar anropen. Antal och första sidans identitet verifieras
+  innan pekaren till den färdiga listan byts atomiskt.
 - Vid överlappande produkter används omvänd sortering för att hitta saknade
-  produkter. Ofullständiga listor publiceras aldrig över den tidigare listan.
-- Delad anropsbegränsning tillåter högst 20 nya butiksjobb per UTC-dygn och en
-  uppdatering per butik och timme. Läsning och byte till sparade butiker startar
-  inga nya jobb. Cloudflares konto- och gratisgränser gäller därutöver.
+  produkter. Redan sparade produkter hoppar över ny betygsmatchning under den
+  kontrollen. Ofullständiga listor publiceras aldrig över den tidigare listan.
 - Nya Vinlocus-bedömningar med Systembolaget-artikelnummer hämtas automatiskt
   varje måndag kl. 03.00 UTC (04.00 svensk vintertid, 05.00 sommartid).
   Första körningen hämtar ikapp från den senaste kompletta registerimporten.
@@ -263,12 +299,14 @@ npx wrangler secret put SYSTEMBOLAGET_API_KEY
   jobb och tidigare kompletta listor. Vid längre drift behöver gamla, oanvända
   generationer gallras efter säkerhetskopiering; lagringen är inte obegränsad.
 
-### Import och lokal Cloudflare-testning
+### Lokal Cloudflare-testning
 
-Exporten använder endast det senaste kompletta lokala betygsregistret samt
-kompletta butikslistor som matchats mot samma generation. Recensionstexter och
-API-nycklar ingår inte. SQL-filen sparas under ignorerade `data/cloudflare/`.
-Importera aldrig rådatabasen med alla tidigare generationer.
+Bygg först upp [den lokala vindatan](#lägg-till-en-lokal-vinlista) så att du
+har `data/stores.json`, ett komplett betygsregister och en sparad vinlista.
+Exporten skapar `data/cloudflare/seed.sql` med den senaste kompletta
+betygsgenerationen och kompletta vinlistor som matchats mot samma generation.
+Om exporten visar `snapshots: 0`, kör `npm run sync:store -- --store 0165` igen
+och gör en ny export.
 
 ```sh
 npm run export:cloudflare
@@ -277,6 +315,12 @@ npm run seed:cloudflare:local > /tmp/vinkollen-seed-local.log
 npm run dev:cloudflare
 ```
 
+Öppna den lokala adress Wrangler skriver ut. Vill du testa nya hämtningar
+från Systembolaget i Worker-miljön, lägg `SYSTEMBOLAGET_API_KEY` i `.dev.vars`
+i projektroten. Filen ignoreras av Git. En importerad vinlista kan visas utan nyckeln.
+
+### Migrering och import i produktion
+
 För ny databas eller avsiktlig uppdatering av driftdata:
 
 ```sh
@@ -284,16 +328,11 @@ npm run db:remote
 npm run seed:cloudflare:remote > /tmp/vinkollen-seed-remote.log
 ```
 
-Importen skriver tiotusentals rader och index. Kör den inte vid varje deployment;
-kontrollera D1:s dagskvoter innan större uppdateringar. Registergenerationen
-aktiveras sist i exporten. Äldre butikslistor anger fortfarande sin egen
-betygsgeneration tills de uppdateras. Befintliga driftjobb och deras listor raderas
-inte av exporten. När en lokal snapshot importeras avsiktligt ersätter den dock
-just den butikens publicerade lista.
-
-Den ursprungliga Node-servern (`npm run dev`) finns kvar för offlineutveckling
-med lokala JSON-filer och SQLite. Cloudflare-versionen testas med
-`npm run dev:cloudflare` och använder en separat lokal D1-databas.
+`db:remote` applicerar väntande migreringar på produktionsdatabasen. Kör
+`seed:cloudflare:remote` när du avsiktligt vill publicera den exporterade datan.
+En importerad vinlista ersätter den publicerade listan för den butiken.
+Registergenerationen aktiveras sist. Övriga butikslistor behåller sin tidigare
+betygsgeneration tills de uppdateras.
 
 Officiell dokumentation: [Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/),
 [Workers-gränser](https://developers.cloudflare.com/workers/platform/limits/) och

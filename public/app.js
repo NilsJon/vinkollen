@@ -239,10 +239,12 @@ async function load(target = data?.store ?? {id: selectedStoreId, label: `Butik 
   try {
     let response = await fetch(`/api/load?storeId=${encodeURIComponent(target.id)}`, { method: 'POST' });
     let next = await response.json();
-    // Cloud hosting checkpoints one page at a time; the local server still
-    // returns the complete snapshot in its original single response.
+    // Cloud progress comes back with each checkpoint. The local server still
+    // uses the status endpoint while building its single response.
+    if (response.status === 202) clearInterval(timer);
     while (response.status === 202 && next.pending) {
-      await new Promise(resolve => setTimeout(resolve, 1500));
+      if (next.refresh) showLoadProgress(next.refresh);
+      if (next.retryAfterMs > 0) await new Promise(resolve => setTimeout(resolve, next.retryAfterMs));
       response = await fetch(`/api/load?storeId=${encodeURIComponent(target.id)}&advance=1`, {method:'POST'});
       next = await response.json();
     }
@@ -257,18 +259,27 @@ async function load(target = data?.store ?? {id: selectedStoreId, label: `Butik 
 $('#refresh').addEventListener('click', () => load());
 $('#more').addEventListener('click', () => { visibleCount += 40; render(); });
 
+function showLoadProgress(refresh) {
+  const progress = $('#load-progress');
+  const counter = $('#load-count');
+  const { phase, loaded = 0, total, direction, error } = refresh;
+  const counts = `${formatNumber(loaded)} av ${total == null ? '…' : formatNumber(total)} viner hämtade`;
+  let detail = '';
+  if (error) detail = 'Ett steg behöver hämtas igen.';
+  else if (phase === 'matching') detail = 'Vinerna är hämtade. Kopplar på bedömningarna…';
+  else if (phase === 'verify') detail = 'Kontrollerar att sortimentet är komplett…';
+  else if (direction === 'Descending') detail = 'Hämtar in de viner som saknas…';
+  if (counter) counter.textContent = detail ? `${counts}. ${detail}` : counts;
+  if (progress && total != null) { progress.max = Math.max(1, total); progress.value = loaded; }
+  $('#status').textContent = detail || `Hämtar ${loadingStore?.label ?? 'butikens sortiment'}: ${counts}.`;
+}
+
 async function pollStatus() {
   const response = await fetch(`/api/status?storeId=${loadingStore?.id ?? selectedStoreId}`);
   if (!response.ok) return;
   const status = await response.json();
   if (busy && status.refresh.running) {
-    const counter = $('#load-count');
-    const progress = $('#load-progress');
-    if (counter) counter.textContent = status.refresh.phase === 'matching' ? 'Vinerna är hämtade. Kopplar på bedömningarna…' : `${formatNumber(status.refresh.loaded ?? 0)} av ${status.refresh.total ? formatNumber(status.refresh.total) : '…'} viner hämtade`;
-    if (progress && status.refresh.total) { progress.max = status.refresh.total; progress.value = status.refresh.loaded ?? 0; }
-    $('#status').textContent = status.refresh.phase === 'matching'
-      ? 'Hela butiken är hämtad. Matchar mot det lokala betygsregistret…'
-      : `Hämtar ${loadingStore?.label ?? 'butikens sortiment'}: ${status.refresh.loaded ?? 0} av ${status.refresh.total ?? '…'} produkter.`;
+    showLoadProgress(status.refresh);
   } else if (!busy && !data?.storeComplete && status.registry?.status === 'running') {
     $('#status').textContent = `Betygsregistret fylls: ${formatNumber(status.registry.processedRecords ?? status.registry.savedReviews)} av ${formatNumber(status.registry.expectedTotal ?? 0)} källposter. Det tidigare urvalet visas under tiden.`;
   }

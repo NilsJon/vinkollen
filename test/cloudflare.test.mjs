@@ -29,6 +29,68 @@ test('lease prevents duplicate concurrent page requests',async()=>{
  const first=advanceJob(env,job.id,{fetchImpl});await ready;await advanceJob(env,job.id,{fetchImpl});assert.equal(calls,1);unblock();await first;
  }finally{env.sqlite.close();}
 });
+test('a large store with overlapping pages completes in bounded parallel steps',async()=>{
+ const env=await setup();try {
+ const total=1240, totalPages=Math.ceil(total/30);
+ const products=Array.from({length:total},(_,i)=>product(i+100));
+ const ascending=[...products];
+ ascending[30]=ascending[29];
+ const descending=[...products].reverse();
+ let active=0, peak=0, requests=0, steps=0;
+ const fetchImpl=async url=>{
+   requests++;
+   peak=Math.max(peak,++active);
+   await new Promise(resolve=>setImmediate(resolve));
+   active--;
+   const query=new URL(url).searchParams;
+   const n=Number(query.get('page'));
+   const source=query.get('sortDirection')==='Descending'?descending:ascending;
+   return Response.json({metadata:{docCount:total,totalPages,nextPage:n+1},products:source.slice((n-1)*30,n*30)});
+ };
+ const job=await beginJob(env,store);
+ while(steps<totalPages*2+1 && (await latestJob(env.DB,store.id)).status==='running') {
+   await advanceJob(env,job.id,{fetchImpl});
+   steps++;
+ }
+ assert.equal((await snapshot(env,store.id))?.wines.length,total);
+ assert.ok(steps<=20,`browser round trips: ${steps}`);
+ assert.ok(peak>=2 && peak<=5,`peak concurrent requests: ${peak}`);
+ assert.ok(requests<=totalPages*2+1,`Systembolaget requests: ${requests}`);
+ }finally{env.sqlite.close();}
+});
+test('a failed parallel step backs off and resumes from the saved checkpoint',async t=>{
+ const env=await setup();try {
+ const total=181, totalPages=Math.ceil(total/30);
+ const products=Array.from({length:total},(_,i)=>product(i+100));
+ let fail=true;
+ const pages=[];
+ t.mock.method(globalThis,'fetch',async url=>{
+   const n=Number(new URL(url).searchParams.get('page'));
+   pages.push(n);
+   if(n===4 && fail) return new Response(null,{status:429});
+   return Response.json({metadata:{docCount:total,totalPages,nextPage:n+1},products:products.slice((n-1)*30,n*30)});
+ });
+ const post=advance=>worker.fetch(new Request(`https://vin.example/api/load?storeId=0165${advance?'&advance=1':''}`,
+   {method:'POST',headers:{Origin:'https://vin.example'}}),env);
+ assert.equal((await post(false)).status,202);
+ assert.equal((await (await post(true)).json()).refresh.loaded,30);
+ const retry=await (await post(true)).json();
+ assert.ok(retry.retryAfterMs>0);
+ assert.equal(retry.refresh.loaded,30);
+ assert.equal((await post(true)).status,202);
+ assert.deepEqual(pages,[1,2,3,4,5,6]);
+ assert.equal(await snapshot(env,store.id),null);
+ fail=false;
+ env.sqlite.exec('UPDATE jobs SET lease_until=0');
+ assert.equal((await (await post(true)).json()).refresh.loaded,90);
+ assert.equal((await (await post(true)).json()).refresh.loaded,150);
+ assert.equal((await (await post(true)).json()).refresh.phase,'verify');
+ const complete=await post(true);
+ assert.equal(complete.status,200);
+ assert.equal((await complete.json()).wines.length,total);
+ assert.deepEqual(pages,[1,2,3,4,5,6,2,3,4,5,6,7,1]);
+ }finally{env.sqlite.close();}
+});
 test('changed verification page cannot replace the last published store',async()=>{
  const env=await setup();try {await env.DB.prepare('INSERT INTO items VALUES(?,?,?)').bind('old','9',JSON.stringify({id:'9'})).run();await env.DB.prepare('INSERT INTO snapshots VALUES(?,?,?)').bind(store.id,'old',JSON.stringify({total:1,store})).run();
  const job=await beginJob(env,store);await advanceJob(env,job.id,{fetchImpl:async()=>Response.json(page([product(100)],1))});

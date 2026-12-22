@@ -1,5 +1,7 @@
 import {matchProduct} from '../lib/match.mjs';
-import {validatePage, fingerprint, publicJob} from './domain.mjs';
+import {validatePage, fingerprint, isD1QuotaError} from './domain.mjs';
+const PAGES_PER_STEP = 5;
+const INCOMPLETE_CATALOG = 'Alla unika produkter kunde inte hämtas. Det tidigare butiksunderlaget behålls.';
 const latest = (db,id) => db.prepare('SELECT * FROM jobs WHERE store_id=? ORDER BY created_at DESC LIMIT 1').bind(id).first();
 export {latest as latestJob};
 export const readMeta = async (db,key) => {
@@ -29,12 +31,11 @@ export async function beginJob(env,store) {
   if(!job) throw Object.assign(new Error('Dagens hämtningsgräns är nådd. Försök igen i morgon.'),{status:429});
   return job;
 }
-async function upstream(env,state,fetchImpl) {
-  const page=state.phase==='verify'?1:state.nextPage;
+async function upstream(env,state,page,fetchImpl) {
   const query=new URLSearchParams({page:String(page),size:'30',categoryLevel1:'Vin',storeId:state.store.id,isInStoreAssortmentSearch:'true',sortBy:'Name',sortDirection:state.phase==='verify'?'Ascending':state.direction});
   const response=await fetchImpl(`https://api-extern.systembolaget.se/sb-api-ecommerce/v2/productsearch/search?${query}`,{
     headers:{'Ocp-Apim-Subscription-Key':env.SYSTEMBOLAGET_API_KEY,Accept:'application/json'},signal:AbortSignal.timeout(20000)});
-  if(!response.ok) throw new Error(`Systembolaget svarade med HTTP ${response.status}.`);
+  if(!response.ok) throw Object.assign(new Error(`Systembolaget svarade med HTTP ${response.status}.`),{status:response.status});
   const data=await response.json();
   const meta=validatePage(data,state.total);
   const size=Math.max(0,Math.min(30,meta.docCount-(page-1)*30));
@@ -42,15 +43,42 @@ async function upstream(env,state,fetchImpl) {
     || data.products.some(p=>typeof p.productId!=='string'||typeof p.productNumber!=='string')) throw new Error('En produktsida är ofullständig.');
   return data;
 }
+async function catalogPages(env,state,fetchImpl) {
+  if(state.total===null) return [await upstream(env,state,1,fetchImpl)];
+  const count=Math.min(state.pagesPerStep??PAGES_PER_STEP,state.totalPages-state.nextPage+1);
+  if(count<1) throw Object.assign(new Error(INCOMPLETE_CATALOG),{permanent:true});
+  const results=await Promise.allSettled(Array.from({length:count},(_,i)=>upstream(env,state,state.nextPage+i,fetchImpl)));
+  return results.map(result=>{
+    if(result.status==='rejected') throw result.reason;
+    return result.value;
+  });
+}
+async function preparePage(env,id,token,state,revision,data) {
+  let products=data.products;
+  if(products.length && state.direction==='Descending') {
+    const saved=await env.DB.prepare(`SELECT product_id FROM items WHERE job_id=? AND product_id IN (${products.map(()=>'?').join(',')})`)
+      .bind(id,...products.map(p=>p.productId)).all();
+    const seen=new Set(saved.results.map(row=>row.product_id));
+    products=products.filter(p=>!seen.has(p.productId));
+  }
+  if(!products.length) return null;
+  const refs=[...new Set(products.flatMap(p=>[p.productNumberShort,p.productNumber]).filter(x=>/^\d+$/.test(x??'')))];
+  const reviews=refs.length ? (await env.DB.prepare(`SELECT payload FROM reviews WHERE generation=? AND article IN (${refs.map(()=>'?').join(',')})`)
+    .bind(state.registry.id,...refs).all()).results.map(r=>JSON.parse(r.payload)) : [];
+  return env.DB.prepare(`INSERT OR IGNORE INTO items(job_id,product_id,payload)
+    SELECT ?,column1,column2 FROM (VALUES ${products.map(()=>'(?,?)').join(',')})
+    WHERE EXISTS(SELECT 1 FROM jobs WHERE id=? AND token=?) AND json_extract((SELECT payload FROM meta WHERE key='registry'),'$.revision') IS ?`)
+    .bind(id,...products.flatMap(p=>[p.productId,JSON.stringify(matchProduct(p,reviews))]),id,token,revision);
+}
 export async function advanceJob(env,id,{fetchImpl=fetch}={}) {
   const token=crypto.randomUUID(),now=Date.now();
-  const claim=await env.DB.prepare("UPDATE jobs SET token=?,lease_until=? WHERE id=? AND status='running' AND lease_until<? RETURNING *")
+  const claim=await env.DB.prepare("UPDATE jobs SET token=?,lease_until=? WHERE id=? AND status='running' AND lease_until<=? RETURNING *")
     .bind(token,now+120000,id,now).first();
   if(!claim) return;
   const state=JSON.parse(claim.state);
   try {
-    const data=await upstream(env,state,fetchImpl);
     if(state.phase==='verify') {
+      const data=await upstream(env,state,1,fetchImpl);
       if(await fingerprint(data.products)!==state.firstFingerprint) throw new Error('Sortimentets första sida ändrades under hämtningen. Försök uppdatera igen.');
       const count=await env.DB.prepare('SELECT count(*) n FROM items WHERE job_id=?').bind(id).first();
       if(count.n!==state.total) throw new Error('Butikens hela sortiment kunde inte verifieras.');
@@ -66,32 +94,40 @@ export async function advanceJob(env,id,{fetchImpl=fetch}={}) {
       ]);
       return;
     }
-    if(state.total===null) {state.total=data.metadata.docCount;state.totalPages=Math.max(1,data.metadata.totalPages);state.firstFingerprint=await fingerprint(data.products);}
+    const pages=await catalogPages(env,state,fetchImpl);
+    const next={...state};
+    if(next.total===null) {
+      next.total=pages[0].metadata.docCount;
+      next.totalPages=Math.max(1,pages[0].metadata.totalPages);
+      next.firstFingerprint=await fingerprint(pages[0].products);
+    }
     const pageRegistry=await readMeta(env.DB,'registry');
     if(pageRegistry?.id!==state.registry.id) throw new Error('Betygsregistrets generation ändrades under butikshämtningen.');
     const revision=pageRegistry.revision??null;
-    const refs=[...new Set(data.products.flatMap(p=>[p.productNumberShort,p.productNumber]).filter(x=>/^\d+$/.test(x??'')))];
-    const reviews=refs.length ? (await env.DB.prepare(`SELECT payload FROM reviews WHERE generation=? AND article IN (${refs.map(()=>'?').join(',')})`)
-      .bind(state.registry.id,...refs).all()).results.map(r=>JSON.parse(r.payload)) : [];
-    const statements=data.products.map(p=>env.DB.prepare(`INSERT OR IGNORE INTO items(job_id,product_id,payload)
-      SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM jobs WHERE id=? AND token=?) AND json_extract((SELECT payload FROM meta WHERE key='registry'),'$.revision') IS ?`).bind(id,p.productId,JSON.stringify(matchProduct(p,reviews)),id,token,revision));
-    // Persist each page before advancing. Replaying a page is harmless.
+    const statements=[];
+    for(const data of pages) {
+      const statement=await preparePage(env,id,token,state,revision,data);
+      if(statement) statements.push(statement);
+    }
+    // Persist the group before advancing. Replaying it is harmless.
     if(statements.length) await env.DB.batch(statements);
     if(((await readMeta(env.DB,'registry'))?.revision??null)!==revision) {
       await env.DB.prepare('UPDATE jobs SET token=NULL,lease_until=0 WHERE id=? AND token=?').bind(id,token).run();
       return;
     }
     const count=await env.DB.prepare('SELECT count(*) n FROM items WHERE job_id=?').bind(id).first();
-    state.loaded=count.n;state.nextPage++;state.failures=0;
-    if(state.nextPage>state.totalPages || (state.direction==='Descending'&&state.loaded===state.total)) {
-      if(state.loaded===state.total) state.phase='verify';
-      else if(state.direction==='Ascending') {state.direction='Descending';state.nextPage=1;}
-      else throw new Error('Alla unika produkter kunde inte hämtas. Det tidigare butiksunderlaget behålls.');
+    next.loaded=count.n;next.nextPage+=pages.length;next.failures=0;
+    if(next.nextPage>next.totalPages || (next.direction==='Descending'&&next.loaded===next.total)) {
+      if(next.loaded===next.total) next.phase='verify';
+      else if(next.direction==='Ascending') {next.direction='Descending';next.nextPage=1;}
+      else throw Object.assign(new Error(INCOMPLETE_CATALOG),{permanent:true});
     }
-    await env.DB.prepare('UPDATE jobs SET state=?,token=NULL,lease_until=0,error=NULL WHERE id=? AND token=?').bind(JSON.stringify(state),id,token).run();
+    await env.DB.prepare('UPDATE jobs SET state=?,token=NULL,lease_until=0,error=NULL WHERE id=? AND token=?').bind(JSON.stringify(next),id,token).run();
   } catch(error) {
+    if(isD1QuotaError(error)) throw error;
+    if(error.status===429) state.pagesPerStep=Math.max(1,Math.floor((state.pagesPerStep??PAGES_PER_STEP)/2));
     state.failures=(state.failures??0)+1;
-    const failed=state.failures>=3; if(failed) state.phase='error';
+    const failed=error.permanent || state.failures>=3; if(failed) state.phase='error';
     await env.DB.prepare('UPDATE jobs SET state=?,status=?,error=?,token=NULL,lease_until=? WHERE id=? AND token=?')
       .bind(JSON.stringify(state),failed?'error':'running',error.message,failed?0:Date.now()+10000,id,token).run();
   }
