@@ -8,7 +8,7 @@ import { selectWines } from '../public/wine-list.js';
 
 const product = n => ({ productId: String(n), productNumber: `${n}01`, productNumberShort: String(n),
   productNameBold: `Estate ${n}`, productNameThin: 'Red', producerName: `Estate ${n}`,
-  categoryLevel2: 'Rött vin', price: 100 + n, volume: 750, vintage: '2024' });
+  categoryLevel2: 'Rött vin', price: 100 + n, volume: 750, vintage: '2024', grapes: ['Barbera'] });
 const fixture = count => async (page, direction) => {
   let all = Array.from({ length: count }, (_, i) => product(i + 1));
   if (direction === 'Descending') all.reverse();
@@ -25,6 +25,7 @@ test('whole-store fetch follows all pages and verifies first-page identity', asy
   assert.deepEqual(calls, [1, 2, 3, 1]);
   assert.equal(catalog.complete, true);
   assert.equal(catalog.products.length, 61);
+  assert.deepEqual(catalog.products[0].grapes, ['Barbera']);
 });
 
 test('equal-name pagination overlap is reconciled using reverse order', async () => {

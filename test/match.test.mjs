@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { matchProduct, articleReference, valueAssessment, tastingPrice } from '../lib/match.mjs';
+import { compactReview, reviewId } from '../lib/vinlocus.mjs';
 
 const product = { productId: '1', productNumber: '213801', productNumberShort: '2138', productNameBold: "d’Arenberg", productNameThin: 'The Stump Jump', producerName: "d’Arenberg", volume: 750, vintage: '2025' };
 const review = { wineBottleExternalLink: { text: '2138' }, wineBottleName: "d’Arenberg The Stump Jump", wineBottleProducerName: "d’Arenberg", wineBottleVolume: '75', wineBottleYearName: '2025', wineBottleRatePoints: 15, wineBottleActivityPublishDate: '2026-01-01', wineBottleUrl: '/sv/vinlocus/test' };
@@ -39,6 +40,20 @@ test('source year zero is displayed as missing, not as a matching vintage', () =
   assert.equal(result.vintage, null);
   assert.equal(result.rating.vintage, null);
   assert.equal(result.rating.sameVintage, false);
+});
+test('grapes are retained from the catalog and only from a review for the same vintage', () => {
+  const raw = { ...review, wineBottleRawMaterials: '[{"name":"grenache","percentage":70},{"name":"syrah","percentage":30}]' };
+  const saved = compactReview(raw);
+  assert.deepEqual(saved.wineBottleGrapes, ['grenache', 'syrah']);
+  assert.deepEqual(compactReview(saved), saved);
+  assert.equal(reviewId(raw), reviewId(review));
+
+  const current = matchProduct({ ...product, grapes: [' Shiraz ', 'shiraz', null, ''] }, [saved]);
+  assert.deepEqual(current.grapes, ['Shiraz']);
+  assert.deepEqual(current.rating.grapes, ['grenache', 'syrah']);
+  assert.equal(matchProduct({ ...product, vintage: '2024' }, [saved]).rating.grapes, undefined);
+  assert.equal(matchProduct({ ...product, vintage: '' }, [saved]).rating.grapes, undefined);
+  assert.equal(matchProduct(product, [{ ...raw, wineBottleRawMaterials: '[invalid' }]).rating.grapes, undefined);
 });
 test('empty and nonnumeric article references cannot create a match', () => {
   assert.equal(articleReference({ wineBottleExternalLink: { text: 'Nätvin' } }), null);

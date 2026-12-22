@@ -92,14 +92,19 @@ för att återskapa det ursprungliga provurvalet.
   och volym. Namnmatchningen är en försiktig heuristik, inte en garanti.
 - Föredrar bedömning för samma årgång; annan årgång märks tydligt. Vid flera
   bedömningar väljs den senast publicerade inom samma prioritet, inte den högsta.
+- Druvor visas när produktens uppgifter från Systembolaget innehåller dem.
+  En matchad Vinlocus-bedömning för samma årgång kan fylla i uppgiften.
+  Druvor från Systembolaget blir tillgängliga i sparade butikslistor när
+  sortimentet uppdateras som vanligt.
 - Prisvärdhet visas separat från kvalitetspoängen: 1 = Prisvärt,
   2 = Mer än prisvärt, 3 = Fynd. Värdet 0 döljs tills vidare eftersom sök-API:t
   använder det både när detaljsidan visar ”Ej prisvärt” och när klassning saknas.
   Saknat värde ger ingen etikett. Äldre sparade listor hanteras på samma sätt utan
   ny import eller extra detaljsidesanrop. Prisvärdhetsfiltret väljer exakt omdöme
   och kombineras med övriga filter över hela butikslistan. Etiketten hämtas
-  från samma recension och årgång som poängen; priset vid provningen visas intill
-  när det finns. Detta är källans historiska omdöme, inte en ny beräkning på dagens pris.
+  från samma recension och årgång som poängen. Priset vid provningen visas på
+  recensionssidan när det finns. Detta är källans historiska omdöme, inte en ny
+  beräkning på dagens pris.
 - Klicka eller tryck på ett betygsatt kort (eller ”Läs recension”) för att vända
   till recensionen. Texten hämtas först när den öppnas och exakt källsökväg måste
   matcha den valda bedömningen. Årgångsmarkering, källänk och attribution visas.

@@ -1,5 +1,27 @@
 import { selectWines, visibleValueRating, priceMidpoint, priceToPosition, positionToPrice } from './wine-list.js';
 const $ = selector => document.querySelector(selector);
+const mobileLayout = matchMedia('(max-width: 700px)');
+const listControls = ['.toolbar', '#filters', '#notice', '.results-summary', '.more'];
+const filterToggles = [...document.querySelectorAll('.filter-actions button')];
+const filterOptions = $('.filter-options');
+function showFilterOptions(activeToggle) {
+  filterOptions.hidden = !activeToggle;
+  for (const toggle of filterToggles) {
+    const expanded = activeToggle === toggle;
+    toggle.setAttribute('aria-expanded', String(expanded));
+    document.getElementById(toggle.getAttribute('aria-controls')).hidden = !expanded;
+  }
+}
+for (const toggle of filterToggles) toggle.addEventListener('click', () => {
+  showFilterOptions(toggle.getAttribute('aria-expanded') === 'true' ? null : toggle);
+});
+$('#filters').addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || filterOptions.hidden) return;
+  event.preventDefault();
+  const activeToggle = filterToggles.find(toggle => toggle.getAttribute('aria-expanded') === 'true');
+  showFilterOptions(null);
+  activeToggle?.focus();
+});
 let data = null;
 let category = 'all';
 let busy = false;
@@ -86,7 +108,8 @@ function syncPriceControls() {
     input.setAttribute('aria-valuetext', `${formatNumber(value)} kronor`);
     input.setAttribute('aria-description', priceCeiling > 1000 ? 'Första halvan av reglaget är 0 till 500 kronor. Piltangenter ändrar priset en krona.' : 'Piltangenter ändrar priset en krona.');
   }
-  $('#price-summary').textContent = priceMin === 0 && priceMax === null ? 'Alla priser' : `${formatNumber(priceMin)}–${formatNumber(maximum)} kr`;
+  $('#price-summary').hidden = priceMin === 0 && priceMax === null;
+  $('#price-summary').textContent = `${formatNumber(priceMin)}–${formatNumber(maximum)} kr`;
   $('#price-min-slider').setAttribute('aria-valuemax', maximum);
   $('#price-min-slider').setAttribute('aria-valuemin', 0);
   $('#price-max-slider').setAttribute('aria-valuemin', priceMin);
@@ -110,26 +133,55 @@ function card(wine) {
   const rating = wine.rating;
   const vintageLabel = !rating?.vintage ? 'Provad årgång ej angiven' : `${rating.sameVintage ? '✓ Bedömd årgång' : '↳ Betyg för annan årgång'} ${rating.vintage}`;
   const value = visibleValueRating(rating);
-  const valueBadge = value ? `<div class="value-assessment value-${value.code}"><span class="value-label">${escape(value.label)}</span><span class="value-context">Vid provningen${rating.reviewedPrice ? ' · ' + formatNumber(rating.reviewedPrice) + ' kr' : ''}</span></div>` : '';
-  const review = rating
-    ? `<p class="review ${rating.sameVintage ? '' : 'other'}"><a href="${escape(rating.url)}" target="_blank" rel="noopener noreferrer">${escape(vintageLabel)} ↗</a></p>`
-    : '<p class="review none">Ingen säker bedömning<br>i det hämtade underlaget</p>';
+  const productGrapes = wine.grapes?.length ? wine.grapes : null;
+  const grapes = productGrapes ?? (rating?.sameVintage ? rating.grapes : null);
+  const valueBadge = value ? `<div class="value-badge value-${value.code}"><strong>${escape(value.label)}</strong><small>Vid provningen</small></div>` : '';
+  const reviewedPrice = value && rating.reviewedPrice ? `<p class="review-price">Pris vid provningen · ${formatNumber(rating.reviewedPrice)} kr</p>` : '';
+  const vintageReview = `<p class="review ${rating?.sameVintage ? '' : 'other'}">${escape(vintageLabel)}</p>`;
   const image = wine.image?.startsWith('https://product-cdn.systembolaget.se/')
-    ? `<img src="${escape(wine.image)}_200.png" alt="${escape(wine.name)}" loading="lazy" width="160" height="172">`
+    ? `<img src="${escape(wine.image)}_200.png" alt="" loading="lazy" width="160" height="156">`
     : '<span class="bottle-fallback" aria-hidden="true">v.</span>';
-  const front = `<div class="card-face card-front"><div class="bottle-area">${wine.organic ? '<span class="organic-badge">♧ EKOLOGISKT</span>' : ''}${rating ? `<div class="rating" aria-label="${formatNumber(rating.points)} av 20 poäng, årgång ${escape(rating.vintage)}"><strong>${formatNumber(rating.points)}</strong><small>AV 20</small></div>` : ''}${image}</div><div class="card-body"><p class="origin">${escape(wine.country)}${wine.region ? ' · ' + escape(wine.region) : ''}</p><h3>${escape(wine.name)}</h3><p class="subtitle">${escape(wine.subtitle || wine.producer)}</p><div class="details"><span>${escape(wine.vintage || 'Årgång ej angiven')}</span><span>${formatNumber(wine.volume / 10)} cl</span><span>Nr ${escape(wine.shortNumber)}</span></div>${review}${valueBadge}${rating ? '<button class="flip-card" type="button">Läs recension</button>' : ''}<div class="store-placement" data-store-id="${escape(data.store.id)}" data-product-id="${escape(wine.id)}">Hämtar butiksplacering…</div><div class="card-bottom"><span class="price">${formatNumber(wine.price)}<small>kr</small></span><a class="product-link" href="${escape(wine.url)}" target="_blank" rel="noopener noreferrer">Till Systembolaget <span>↗</span></a></div></div></div>`;
-  const back = rating ? `<div class="card-face card-back" inert aria-hidden="true"><p class="origin">VINLOCUS · RECENSION</p><h3>${escape(wine.name)}</h3>${review}<p class="review-text" aria-live="polite">Laddar recensionen…</p><p class="review-attribution">Munskänkarnas bedömning från Vinlocus.</p><a class="review-source" href="${escape(rating.url)}" target="_blank" rel="noopener noreferrer">Läs hos Vinlocus</a><button type="button" class="unflip-card">Vänd tillbaka</button></div>` : '';
+  const title = `<h3>${escape(wine.name)}</h3>`;
+  const origin = [wine.country, wine.region].filter(Boolean).join(' · ');
+  const score = rating ? `<div class="rating" role="img" aria-label="${formatNumber(rating.points)} av 20 poäng"><strong>${formatNumber(rating.points)}</strong><small>AV 20</small></div>` : '';
+  const front = `<div class="card-face card-front">
+    <div class="bottle-area">${image}${score}${valueBadge}</div>
+    <div class="card-content">
+      <div class="card-identity">
+        ${origin ? `<p class="origin">${escape(origin)}</p>` : ''}
+        ${title}
+        <p class="subtitle">${escape(wine.subtitle || wine.producer)}</p>
+      </div>
+      <p class="details"><span>${escape(wine.vintage || 'Årgång ej angiven')}</span><span>${formatNumber(wine.volume / 10)} cl</span><span>Nr ${escape(wine.shortNumber)}</span>${wine.organic ? '<span class="wine-organic">Ekologiskt</span>' : ''}</p>
+      ${grapes?.length ? `<p class="card-grapes"><span>Druvor</span> ${escape(grapes.join(', '))}${productGrapes ? '' : ' <small>Vinlocus</small>'}</p>` : ''}
+      <div class="card-review-summary">${rating ? `${vintageReview}<button class="flip-card" type="button">Läs recension</button>` : '<p class="review none">Ingen säker bedömning</p>'}</div>
+      <div class="store-placement" data-store-id="${escape(data.store.id)}" data-product-id="${escape(wine.id)}">Hämtar butiksplacering…</div>
+      <div class="card-bottom"><span class="price">${formatNumber(wine.price)}<small>kr</small></span><a class="product-link" href="${escape(wine.url)}" target="_blank" rel="noopener noreferrer">Till Systembolaget <span>↗</span></a></div>
+    </div>
+  </div>`;
+  const back = rating ? `<div class="card-face card-back" inert aria-hidden="true">
+    <div class="review-heading"><p class="origin">VINLOCUS · RECENSION</p><button type="button" class="unflip-card">Vänd tillbaka</button></div>
+    <div class="review-body" role="region" aria-label="Recension" tabindex="0">
+      ${title}${vintageReview}${reviewedPrice}
+      <p class="review-text" aria-live="polite">Laddar recensionen…</p>
+    </div>
+    <a class="review-source" href="${escape(rating.url)}" target="_blank" rel="noopener noreferrer">Läs hos Vinlocus</a>
+  </div>` : '';
   return `<article class="card ${rating ? 'can-flip' : ''}" data-product-id="${escape(wine.id)}"><div class="card-inner">${front}${back}</div></article>`;
 }
 
 function render() {
   placementObserver.disconnect();
   placementQueue = [];
+  const changeStore = $('#change-store');
   if (!data && !loadingStore) {
-    $('#change-store').disabled = false;
+    changeStore.textContent = 'Välj butik';
+    changeStore.disabled = false;
+    $('#store-title').textContent = 'Systembolaget';
+    $('#store-address').textContent = '';
     $('#refresh').disabled = true;
     $('#loaded').textContent = 'Ingen vinlista hämtad';
-    for (const selector of ['.toolbar', '.filters', '#notice', '.results-summary', '.more']) $(selector).hidden = true;
+    for (const selector of listControls) $(selector).hidden = true;
     $('#grid').innerHTML = '<div class="empty"><strong>Ingen vinlista att visa ännu.</strong>Välj en butik för att försöka igen.</div>';
     $('#grid').setAttribute('aria-busy', 'false');
     return;
@@ -137,9 +189,10 @@ function render() {
   const displayedStore = busy && loadingStore ? loadingStore : data.store;
   $('#store-title').textContent = displayedStore.label;
   $('#store-address').textContent = [displayedStore.city, `Butik ${displayedStore.id}`].filter(Boolean).join(' · ');
-  $('#change-store').disabled = busy;
+  changeStore.textContent = 'Byt butik';
+  changeStore.disabled = busy;
   $('#refresh').disabled = busy;
-  for (const selector of ['.toolbar', '.filters', '#notice', '.results-summary', '.more']) $(selector).hidden = busy;
+  for (const selector of listControls) $(selector).hidden = busy;
   if (busy) {
     $('#loaded').textContent = loadingMode === 'refresh' ? 'Uppdaterar butikens sortiment…' : 'Hämtar butikens sortiment…';
     const explanation = loadingMode === 'first'
@@ -156,17 +209,21 @@ function render() {
     rated: $('#rated').checked, sameVintage: $('#vintage').checked,
     organic: $('#organic').checked, value: $('#value').value, size: $('#size').value, sort: $('#sort').value });
   const rated = wines.filter(w => w.rating).length;
+  const moreFilters = [$('#value').value !== 'all', $('#size').value !== 'all', $('#rated').checked, $('#organic').checked].filter(Boolean).length;
+  $('#active-filters').hidden = moreFilters === 0;
+  $('#active-filters').textContent = `${moreFilters} ${moreFilters === 1 ? 'aktivt' : 'aktiva'}`;
   $('#count').textContent = `${wines.length} ${wines.length === 1 ? 'vin' : 'viner'} · ${rated} med bedömning`;
+  $('#show-results').textContent = wines.length ? `Visa ${formatNumber(wines.length)} ${wines.length === 1 ? 'vin' : 'viner'}` : 'Visa resultat';
   $('#loaded').textContent = data.storeComplete
     ? `Hela butiken · ${formatNumber(data.total)} vinprodukter`
     : `${data.wines.length} av ${formatNumber(data.total)} butiksprodukter hämtade`;
   $('#notice p').textContent = data.storeComplete && data.ratingsComplete
-    ? `Hela butikens vinurval har matchats mot ${formatNumber(data.ratings.savedReviews)} Vinlocus-bedömningar. Betygen gäller den provade årgången. Kontrollera aktuellt hyllsaldo hos Systembolaget.`
+    ? 'Vinlocus-betyget gäller den provade årgången. Kontrollera aktuellt hyllsaldo hos Systembolaget.'
     : 'Ett begränsat butiksurval visas tills hela butiken och betygsregistret är färdighämtade. Betygen gäller den provade årgången. Butikssortiment är inte en garanti för aktuellt hyllsaldo.';
   $('#grid').innerHTML = wines.length ? wines.slice(0, visibleCount).map(card).join('') : '<div class="empty"><strong>Inga viner i just det här urvalet.</strong>Prova ett annat filter.</div>';
   document.querySelectorAll('.store-placement').forEach(node => placementObserver.observe(node));
   $('#grid').setAttribute('aria-busy', String(busy));
-  $('#reset').hidden = category === 'all' && !query && priceMin === 0 && priceMax === null && $('#value').value === 'all' && $('#size').value === 'all' && !$('#rated').checked && !$('#vintage').checked && !$('#organic').checked;
+  $('#reset').hidden = category === 'all' && !query && !moreFilters && !$('#vintage').checked && priceMin === 0 && priceMax === null;
   $('#refresh').disabled = busy;
   $('#more').hidden = wines.length <= visibleCount;
   $('#more').textContent = `Visa fler viner (${Math.min(visibleCount, wines.length)} av ${wines.length}) ↓`;
@@ -207,10 +264,11 @@ for (const bound of ['min', 'max']) {
   });
   $(`#price-${bound}`).addEventListener('change', event => changePrice(bound, event.target.valueAsNumber));
 }
-$('.price-sliders').addEventListener('pointerdown', event => {
+$('.price-sliders').addEventListener('click', event => {
   if (event.target !== event.currentTarget) return; // Native thumbs handle dragging.
   const rect = event.currentTarget.getBoundingClientRect();
-  const position = Math.max(0, Math.min(1, (event.clientX - rect.left - 10) / (rect.width - 20)));
+  const thumbSize = parseFloat(getComputedStyle(event.currentTarget).getPropertyValue('--price-thumb-size'));
+  const position = Math.max(0, Math.min(1, (event.clientX - rect.left - thumbSize / 2) / Math.max(1, rect.width - thumbSize)));
   const bound = Math.abs(position - priceToPosition(priceMin, priceCeiling)) < Math.abs(position - priceToPosition(priceMax ?? priceCeiling, priceCeiling)) ? 'min' : 'max';
   changePrice(bound, positionToPrice(position, priceCeiling));
   $(`#price-${bound}-slider`).focus();
@@ -219,6 +277,15 @@ $('#reset').addEventListener('click', () => {
   $('#search').value = ''; priceMin = 0; priceMax = null; $('#value').value = 'all'; $('#size').value = 'all';
   ['rated','vintage','organic'].forEach(id => $('#' + id).checked = false);
   document.querySelector('[data-category="all"]').click();
+  $('#results').focus({ preventScroll: true });
+});
+$('#show-results').addEventListener('click', () => {
+  showFilterOptions(null);
+  $('#results').focus({ preventScroll: true });
+  $('#results').scrollIntoView({ block: 'start' });
+});
+for (const id of ['search', 'store-search']) $('#' + id).addEventListener('keydown', event => {
+  if (mobileLayout.matches && event.key === 'Enter' && !event.isComposing) event.currentTarget.blur();
 });
 
 async function load(target = data?.store ?? {id: selectedStoreId, label: `Butik ${selectedStoreId}`}) {
@@ -310,6 +377,7 @@ try {
   watchImport();
 } catch (error) {
   data = null;
+  for (const selector of listControls) $(selector).hidden = true;
   $('#grid').innerHTML = '<div class="empty"><strong>Vinlistan kunde inte laddas.</strong>Kontrollera servern och försök igen.</div>';
   $('#status').textContent = error.message;
   $('#loaded').textContent = 'Data saknas';
@@ -369,10 +437,20 @@ async function chooseStore(store) {
   } catch (error) { $('#status').textContent = `${error.message} Den tidigare butiken visas fortfarande.`; }
   finally { busy = false; loadingStore = null; render(); }
 }
+const storeDialog = $('#store-dialog');
+const viewport = window.visualViewport;
+function sizeStoreDialog() {
+  if (!storeDialog.open || !viewport) return;
+  storeDialog.style.setProperty('--viewport-top', `${viewport.offsetTop}px`);
+  storeDialog.style.setProperty('--viewport-height', `${viewport.height}px`);
+}
+viewport?.addEventListener('resize', sizeStoreDialog);
+viewport?.addEventListener('scroll', sizeStoreDialog);
 $('#change-store').addEventListener('click', () => {
-  $('#store-dialog').showModal(); $('#store-search').value = ''; $('#store-search').focus(); findStores();
+  $('#store-search').value = '';
+  storeDialog.showModal(); sizeStoreDialog(); findStores();
 });
-$('#close-stores').addEventListener('click', () => $('#store-dialog').close());
+$('#close-stores').addEventListener('click', () => storeDialog.close());
 $('#store-search').addEventListener('input', () => {
   ++searchVersion; searchRequest?.abort(); clearTimeout(searchTimer); searchTimer = setTimeout(findStores, 200);
 });
@@ -389,6 +467,10 @@ function turnCard(card, open) {
     front.inert = open; back.inert = !open;
     front.setAttribute('aria-hidden', String(open)); back.setAttribute('aria-hidden', String(!open));
     card.querySelector(open ? '.unflip-card' : '.flip-card').focus({preventScroll:true});
+    const rect = card.getBoundingClientRect();
+    if ((open && (rect.top < 16 || rect.bottom > innerHeight)) || (!open && rect.bottom < 44)) {
+      card.scrollIntoView({ block: 'start', behavior: mobileLayout.matches || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    }
   };
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) showFace();
   else {
@@ -396,16 +478,11 @@ function turnCard(card, open) {
     setTimeout(showFace, 200);
     setTimeout(() => card.classList.remove('is-turning'), 400);
   }
-  if (open) {
-    const rect = card.getBoundingClientRect();
-    if (rect.top < 16 || rect.bottom > innerHeight) card.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
-  }
 }
 $('#grid').addEventListener('click', async event => {
   const card = event.target.closest('.can-flip');
   if (!card || event.target.closest('a')) return;
-  if (event.target.closest('.unflip-card')) { turnCard(card, false); return; }
-  if (card.classList.contains('is-flipped')) return;
+  if (card.classList.contains('is-flipped')) { turnCard(card, false); return; }
   turnCard(card, true);
   const text = card.querySelector('.review-text');
   const key = `${data.store.id}:${card.dataset.productId}`;
