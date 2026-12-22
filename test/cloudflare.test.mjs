@@ -9,6 +9,15 @@ const store={id:'0165',label:'Testbutik',city:'Stockholm'};
 const product=i=>({productId:String(i),productNumber:String(i)+'01',productNumberShort:String(i),productNameBold:'Testvin',producerName:'Testproducent',volume:750,price:139,vintage:'2024'});
 const page=(products,total)=>({metadata:{docCount:total,totalPages:Math.ceil(total/30),nextPage:products.length===30?2:-1},products});
 async function setup(){const {db,sqlite}=database();for(const [key,data] of [['directory',{stores:[store]}],['registry',{id:1,status:'complete',savedReviews:1}]])await db.prepare('INSERT INTO meta VALUES(?,?)').bind(key,JSON.stringify(data)).run();return {DB:db,SYSTEMBOLAGET_API_KEY:'test',sqlite};}
+test('the legacy host redirects permanently without reading assets or D1',async()=>{
+ const redirect=await worker.fetch(new Request('http://vin.goodbearconsulting.se/api/status?storeId=0165'),{});
+ assert.equal(redirect.status,308);
+ assert.equal(redirect.headers.get('Location'),'https://druvkollen.se/api/status?storeId=0165');
+ const path=await worker.fetch(new Request('https://vin.goodbearconsulting.se//another.example/path'),{});
+ assert.equal(path.headers.get('Location'),'https://druvkollen.se//another.example/path');
+ const current=await worker.fetch(new Request('https://druvkollen.se/'),{ASSETS:{fetch:()=>new Response('Druvkollen')}});
+ assert.equal(await current.text(),'Druvkollen');
+});
 test('cloud job checkpoints pages, reuses active job and only publishes after verification',async()=>{
  const env=await setup();try {
  const review={wineBottleName:'Testvin',wineBottleVolume:'75',wineBottleYearName:'2024',wineBottleRatePoints:15,wineBottleRateCategorySymbol:3,wineBottlePrice:'139',wineBottleExternalLink:{text:'100'}};

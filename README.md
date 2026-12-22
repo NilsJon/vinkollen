@@ -232,7 +232,9 @@ Nycklar, databaser och datadumpar är ignorerade av Git.
 
 Appen körs som Worker `vinkollen` med statiska filer från `public/` och en separat
 D1-databas. `druvkollen.se` och den tidigare adressen `vin.goodbearconsulting.se`
-är konfigurerade som Custom Domains i `wrangler.jsonc`.
+är konfigurerade som Custom Domains i `wrangler.jsonc`. Workern omdirigerar
+den tidigare adressen permanent till `druvkollen.se` och behåller sökväg och
+parametrar.
 
 Wrangler kör `npm run build` före publicering och lokal Cloudflare-preview.
 Bygget kopierar statiska filer till ignorerade `data/deploy-public/` och använder

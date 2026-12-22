@@ -7,6 +7,12 @@ const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Contr
 export default {
   async fetch(request,env) {
     const url=new URL(request.url);
+    if(url.hostname==='vin.goodbearconsulting.se') {
+      url.protocol='https:';
+      url.hostname='druvkollen.se';
+      url.port='';
+      return Response.redirect(url,308);
+    }
     if(!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
     try {
       if(request.method==='POST' && request.headers.get('Origin')!==url.origin) return json({error:'Otillåtet ursprung.'},403);
