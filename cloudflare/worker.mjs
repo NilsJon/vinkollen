@@ -4,10 +4,11 @@ import {fetchReviewText} from '../lib/review-text.mjs';
 import {placement} from './placement.mjs';
 import {tickRatingSync,ratingSyncStatus} from './rating-sync.mjs';
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+const redirectHosts=new Set(['www.druvkollen.se','vin.goodbearconsulting.se','www.vin.goodbearconsulting.se']);
 export default {
   async fetch(request,env) {
     const url=new URL(request.url);
-    if(url.hostname==='vin.goodbearconsulting.se') {
+    if(redirectHosts.has(url.hostname)) {
       url.protocol='https:';
       url.hostname='druvkollen.se';
       url.port='';

@@ -30,7 +30,15 @@
       "custom_domain": true
     },
     {
+      "pattern": "www.druvkollen.se",
+      "custom_domain": true
+    },
+    {
       "pattern": "vin.goodbearconsulting.se",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.vin.goodbearconsulting.se",
       "custom_domain": true
     }
   ],
