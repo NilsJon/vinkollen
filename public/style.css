@@ -34,7 +34,7 @@ body { font-size: .875rem; line-height: 1.5; }
 .search { flex: 1; min-width: 230px; max-width: 360px; }
 .search input { font-size: .8125rem; min-height: 48px; width: 100%; }
 .search input::placeholder { color: var(--muted); }
-.filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 8px 14px; padding: 0; font-size: .875rem; color: var(--muted); }
+.filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: 8px 14px; padding: 0; font-size: .875rem; color: var(--muted); }
 .select-label { display: grid; gap: 5px; min-width: 0; margin: 0; }
 .filters select, .sort select { min-height: 44px; border: 1px solid #d2cec1; border-radius: 4px; background-color: #fffefa; font-size: .875rem; padding: 8px 9px; }
 .filters select { width: 100%; }
@@ -219,6 +219,8 @@ button.quick-filter[aria-expanded="true"]::after { margin-top: 3px; transform: r
   .tab { min-height: 44px; padding: 7px 4px; }
   .search { padding-block: 0; }
   #show-results { display: flex; width: 100%; margin-top: 12px; }
+  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .grape-filter { grid-column: 1 / -1; }
   .price-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .price-fields label { min-width: 0; flex-direction: column; align-items: stretch; gap: 4px; }
   .price-fields input { min-height: 44px; width: 100%; }

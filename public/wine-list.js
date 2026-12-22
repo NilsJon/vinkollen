@@ -15,6 +15,21 @@ export function visibleValueRating(rating) {
   const value = rating?.value;
   return value && [1, 2, 3].includes(value.code) ? value : null;
 }
+export function visibleGrapes(wine) {
+  if (Array.isArray(wine.grapes) && wine.grapes.length) return wine.grapes;
+  return wine.rating?.sameVintage && Array.isArray(wine.rating.grapes) ? wine.rating.grapes : [];
+}
+const grapeKey = name => name.normalize('NFC').trim().toLowerCase();
+export function grapeOptions(wines) {
+  const options = new Map();
+  for (const wine of wines) {
+    for (const name of visibleGrapes(wine)) {
+      const key = grapeKey(name);
+      if (!options.has(key)) options.set(key, name);
+    }
+  }
+  return [...options].sort((a, b) => a[1].localeCompare(b[1], 'sv'));
+}
 function categoryKey(value) {
   const name = (value ?? '').toLowerCase();
   if (name.includes('mousserande')) return 'sparkling';
@@ -25,8 +40,9 @@ function categoryKey(value) {
 }
 
 export function selectWines(wines, { query = '', category = 'all', priceMin = 0, priceMax = Infinity, rated = false,
-  sameVintage = false, organic = false, value = 'all', size = 'all', sort = 'rating' } = {}) {
+  sameVintage = false, organic = false, value = 'all', size = 'all', grape = '', sort = 'rating' } = {}) {
   const search = fold(query.trim());
+  const selectedGrape = grapeKey(grape);
   return wines.filter(w =>
     (category === 'all' || categoryKey(w.category) === category)
     && w.price >= priceMin && w.price <= priceMax
@@ -37,6 +53,7 @@ export function selectWines(wines, { query = '', category = 'all', priceMin = 0,
     && (!sameVintage || w.rating?.sameVintage)
     && (!organic || w.organic)
     && (value === 'all' || visibleValueRating(w.rating)?.code === Number(value))
+    && (!selectedGrape || visibleGrapes(w).some(name => grapeKey(name) === selectedGrape))
     && (!search || fold([w.name, w.subtitle, w.country, w.region, w.producer, w.number, w.shortNumber].filter(Boolean).join(' ')).includes(search))
   ).sort((a, b) => {
     if (sort === 'price-asc') return a.price - b.price;

@@ -7,15 +7,15 @@
   <link rel="alternate icon" href="/favicon.ico" sizes="32x32">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <meta name="theme-color" content="#642d3e">
-  <meta name="description" content="Upptäck viner i din Systembolagsbutik och se Munskänkarnas bedömningar från Vinlocus.">
-  <title>Vinkollen — ett bättre vinval, nära dig</title>
+  <meta name="description" content="Hitta viner i din Systembolagsbutik. Jämför pris, druvor och Munskänkarnas bedömningar från Vinlocus.">
+  <title>Druvkollen – hitta vin i din butik</title>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <a class="skip" href="#list-title">Till vinlistan</a>
   <header class="header wrap">
-    <a class="brand" href="/" aria-label="Vinkollen startsida"><span class="brand-mark">v.</span>vinkollen<span class="beta">PROTOTYP</span></a>
+    <a class="brand" href="/" aria-label="Druvkollen startsida"><span class="brand-mark" aria-hidden="true">d.</span>druvkollen<span class="beta">PROTOTYP</span></a>
     <a href="#about" class="about-link">Så fungerar det <span aria-hidden="true">↗</span></a>
   </header>
   <dialog id="store-dialog" aria-labelledby="store-dialog-title">
@@ -60,6 +60,7 @@
             <div class="price-scale" aria-hidden="true"><span>0</span><span id="price-scale-mid">500</span><span id="price-scale-max">1 000 kr</span></div>
           </fieldset>
           <div class="filters" id="more-filters" hidden>
+            <label class="select-label grape-filter">Druva <select id="grape" disabled><option value="">Druvuppgifter saknas</option></select></label>
             <label class="select-label">Storlek <select id="size"><option value="all">Alla storlekar</option><option value="750">75 cl · helflaska</option><option value="750-plus">75 cl eller större</option><option value="small">Under 75 cl</option></select></label>
             <label class="select-label">Prisvärdhet <select id="value"><option value="all">Alla omdömen</option><option value="3">Fynd</option><option value="2">Mer än prisvärt</option><option value="1">Prisvärt</option></select></label>
             <div class="filter-checks"><label class="check"><input type="checkbox" id="rated"> Bara betygsatta</label>
@@ -80,6 +81,6 @@
     </section>
     <section class="about wrap" id="about"><div><p class="eyebrow">LITE MER KOLL, LITE MINDRE GISSNING</p><h2>Två källor.<br><em>Ett enklare vinval.</em></h2></div><div class="about-text"><p>Vi kombinerar Systembolagets butiksurval med Munskänkarnas bedömningar från Vinlocus. Artikelnummer, namn, producent och volym hjälper oss att hitta rätt vin.</p><p>Vi visar prisvärdhetsomdömena ”Prisvärt”, ”Mer än prisvärt” och ”Fynd”. De avser Vinlocus bedömning vid provningen och priset då. En annan årgång? Då säger vi det. Osäker matchning? Då visar vi inget betyg. Viner utan träff märks med ”Ingen säker bedömning” — det är inget omdöme om vinets kvalitet.</p><div class="source-links"><a href="https://www.systembolaget.se/" target="_blank" rel="noopener noreferrer">Systembolaget ↗</a><a href="https://www.munskankarna.se/sv/vinlocus/" target="_blank" rel="noopener noreferrer">Vinlocus ↗</a></div></div></section>
   </main>
-  <footer class="wrap"><a class="brand" href="/">vinkollen<span class="brand-dot">.</span></a><p>Ett fristående projekt. Ingen anknytning till Systembolaget eller Munskänkarna.</p><span>Välj med omtanke.</span></footer>
+  <footer class="wrap"><a class="brand" href="/">druvkollen<span class="brand-dot">.</span></a><p>Ett fristående projekt. Ingen anknytning till Systembolaget eller Munskänkarna.</p><span>Välj med omtanke.</span></footer>
 </body>
 </html>

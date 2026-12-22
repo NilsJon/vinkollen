@@ -1,4 +1,4 @@
-import { selectWines, visibleValueRating, priceMidpoint, priceToPosition, positionToPrice } from './wine-list.js';
+import { selectWines, visibleGrapes, grapeOptions, visibleValueRating, priceMidpoint, priceToPosition, positionToPrice } from './wine-list.js';
 const $ = selector => document.querySelector(selector);
 const mobileLayout = matchMedia('(max-width: 700px)');
 const listControls = ['.toolbar', '#filters', '#notice', '.results-summary', '.more'];
@@ -36,6 +36,13 @@ let editingPriceInput = null;
 try { const saved = localStorage.getItem('vinkollen.store'); if (/^\d{4}$/.test(saved ?? '')) selectedStoreId = saved; } catch { /* Storage can be disabled. */ }
 function acceptSnapshot(snapshot) {
   data = snapshot;
+  const grapeSelect = $('#grape');
+  const selectedGrape = grapeSelect.value;
+  const grapes = grapeOptions(snapshot.wines);
+  grapeSelect.replaceChildren(new Option(grapes.length ? 'Alla druvor' : 'Druvuppgifter saknas', ''),
+    ...grapes.map(([key, name]) => new Option(name, key)));
+  grapeSelect.disabled = grapes.length === 0;
+  grapeSelect.value = grapes.some(([key]) => key === selectedGrape) ? selectedGrape : '';
   priceCeiling = Math.max(100, Math.ceil(Math.max(0, ...snapshot.wines.map(w => w.price)) / 100) * 100);
   priceMin = Math.min(priceMin, priceCeiling);
   if (priceMax !== null) priceMax = Math.max(priceMin, Math.min(priceMax, priceCeiling));
@@ -133,14 +140,13 @@ function card(wine) {
   const rating = wine.rating;
   const vintageLabel = !rating?.vintage ? 'Provad årgång ej angiven' : `${rating.sameVintage ? '✓ Bedömd årgång' : '↳ Betyg för annan årgång'} ${rating.vintage}`;
   const value = visibleValueRating(rating);
-  const productGrapes = wine.grapes?.length ? wine.grapes : null;
-  const grapes = productGrapes ?? (rating?.sameVintage ? rating.grapes : null);
+  const grapes = visibleGrapes(wine);
   const valueBadge = value ? `<div class="value-badge value-${value.code}"><strong>${escape(value.label)}</strong><small>Vid provningen</small></div>` : '';
   const reviewedPrice = value && rating.reviewedPrice ? `<p class="review-price">Pris vid provningen · ${formatNumber(rating.reviewedPrice)} kr</p>` : '';
   const vintageReview = `<p class="review ${rating?.sameVintage ? '' : 'other'}">${escape(vintageLabel)}</p>`;
   const image = wine.image?.startsWith('https://product-cdn.systembolaget.se/')
     ? `<img src="${escape(wine.image)}_200.png" alt="" loading="lazy" width="160" height="156">`
-    : '<span class="bottle-fallback" aria-hidden="true">v.</span>';
+    : '<span class="bottle-fallback" aria-hidden="true">d.</span>';
   const title = `<h3>${escape(wine.name)}</h3>`;
   const origin = [wine.country, wine.region].filter(Boolean).join(' · ');
   const score = rating ? `<div class="rating" role="img" aria-label="${formatNumber(rating.points)} av 20 poäng"><strong>${formatNumber(rating.points)}</strong><small>AV 20</small></div>` : '';
@@ -153,7 +159,7 @@ function card(wine) {
         <p class="subtitle">${escape(wine.subtitle || wine.producer)}</p>
       </div>
       <p class="details"><span>${escape(wine.vintage || 'Årgång ej angiven')}</span><span>${formatNumber(wine.volume / 10)} cl</span><span>Nr ${escape(wine.shortNumber)}</span>${wine.organic ? '<span class="wine-organic">Ekologiskt</span>' : ''}</p>
-      ${grapes?.length ? `<p class="card-grapes"><span>Druvor</span> ${escape(grapes.join(', '))}${productGrapes ? '' : ' <small>Vinlocus</small>'}</p>` : ''}
+      ${grapes.length ? `<p class="card-grapes"><span>Druvor</span> ${escape(grapes.join(', '))}${grapes === wine.grapes ? '' : ' <small>Vinlocus</small>'}</p>` : ''}
       <div class="card-review-summary">${rating ? `${vintageReview}<button class="flip-card" type="button">Läs recension</button>` : '<p class="review none">Ingen säker bedömning</p>'}</div>
       <div class="store-placement" data-store-id="${escape(data.store.id)}" data-product-id="${escape(wine.id)}">Hämtar butiksplacering…</div>
       <div class="card-bottom"><span class="price">${formatNumber(wine.price)}<small>kr</small></span><a class="product-link" href="${escape(wine.url)}" target="_blank" rel="noopener noreferrer">Till Systembolaget <span>↗</span></a></div>
@@ -204,12 +210,13 @@ function render() {
     return;
   }
   const query = $('#search').value.trim();
+  const grape = $('#grape').value;
   syncPriceControls();
   const wines = selectWines(data.wines, { query, category, priceMin, priceMax: priceMax ?? Infinity,
     rated: $('#rated').checked, sameVintage: $('#vintage').checked,
-    organic: $('#organic').checked, value: $('#value').value, size: $('#size').value, sort: $('#sort').value });
+    organic: $('#organic').checked, value: $('#value').value, size: $('#size').value, grape, sort: $('#sort').value });
   const rated = wines.filter(w => w.rating).length;
-  const moreFilters = [$('#value').value !== 'all', $('#size').value !== 'all', $('#rated').checked, $('#organic').checked].filter(Boolean).length;
+  const moreFilters = [grape, $('#value').value !== 'all', $('#size').value !== 'all', $('#rated').checked, $('#organic').checked].filter(Boolean).length;
   $('#active-filters').hidden = moreFilters === 0;
   $('#active-filters').textContent = `${moreFilters} ${moreFilters === 1 ? 'aktivt' : 'aktiva'}`;
   $('#count').textContent = `${wines.length} ${wines.length === 1 ? 'vin' : 'viner'} · ${rated} med bedömning`;
@@ -231,7 +238,7 @@ function render() {
   $('#updated').textContent = `Butiksunderlag hämtat ${time}. ${data.storeComplete ? 'Sortering och filter omfattar hela det hämtade butikssortimentet.' : 'Topplistan gäller endast de hämtade vinerna.'}${data.ratings?.updatedAt ? ` Betygsregister uppdaterat ${new Intl.DateTimeFormat('sv-SE', {day:'numeric',month:'short',timeZone:'Europe/Stockholm'}).format(new Date(data.ratings.updatedAt))}.` : ''}`;
   document.querySelectorAll('.bottle-area img').forEach(img => img.addEventListener('error', () => {
     const replacement = document.createElement('span');
-    replacement.className = 'bottle-fallback'; replacement.textContent = 'v.'; replacement.setAttribute('aria-hidden', 'true');
+    replacement.className = 'bottle-fallback'; replacement.textContent = 'd.'; replacement.setAttribute('aria-hidden', 'true');
     img.replaceWith(replacement);
   }, { once: true }));
 }
@@ -247,7 +254,7 @@ document.querySelectorAll('.tab').forEach(button => button.addEventListener('cli
 }));
 const resetPage = () => { visibleCount = 40; render(); };
 $('#search').addEventListener('input', resetPage);
-['value', 'size', 'rated', 'vintage', 'organic', 'sort'].forEach(id => $('#' + id).addEventListener('change', resetPage));
+['grape', 'value', 'size', 'rated', 'vintage', 'organic', 'sort'].forEach(id => $('#' + id).addEventListener('change', resetPage));
 for (const bound of ['min', 'max']) {
   $(`#price-${bound}-slider`).addEventListener('input', event => changePrice(bound, positionToPrice(event.target.valueAsNumber / 10000, priceCeiling)));
   $(`#price-${bound}-slider`).addEventListener('keydown', event => {
@@ -274,6 +281,7 @@ $('.price-sliders').addEventListener('click', event => {
   $(`#price-${bound}-slider`).focus();
 });
 $('#reset').addEventListener('click', () => {
+  $('#grape').value = '';
   $('#search').value = ''; priceMin = 0; priceMax = null; $('#value').value = 'all'; $('#size').value = 'all';
   ['rated','vintage','organic'].forEach(id => $('#' + id).checked = false);
   document.querySelector('[data-category="all"]').click();

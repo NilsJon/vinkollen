@@ -1,7 +1,7 @@
-# Vinkollen
+# Druvkollen
 
-Vinkollen är en prototyp som kombinerar Systembolagets butikssortiment med
-Munskänkarnas Vinlocus-bedömningar. [Produktionssidan](https://vin.goodbearconsulting.se)
+Druvkollen är en prototyp som kombinerar Systembolagets butikssortiment med
+Munskänkarnas Vinlocus-bedömningar. [Produktionssidan](https://druvkollen.se)
 körs på Cloudflare Workers med D1. Gränssnittet är vanlig HTML, CSS och JavaScript
 och delas av produktionsversionen och den lokala Node-servern.
 
@@ -95,7 +95,8 @@ för att återskapa det ursprungliga provurvalet.
 - Druvor visas när produktens uppgifter från Systembolaget innehåller dem.
   En matchad Vinlocus-bedömning för samma årgång kan fylla i uppgiften.
   Druvor från Systembolaget blir tillgängliga i sparade butikslistor när
-  sortimentet uppdateras som vanligt.
+  sortimentet uppdateras som vanligt. Druvfiltret finns under ”Fler filter”
+  och använder druvorna som visas på korten.
 - Prisvärdhet visas separat från kvalitetspoängen: 1 = Prisvärt,
   2 = Mer än prisvärt, 3 = Fynd. Värdet 0 döljs tills vidare eftersom sök-API:t
   använder det både när detaljsidan visar ”Ej prisvärt” och när klassning saknas.
@@ -230,8 +231,8 @@ Nycklar, databaser och datadumpar är ignorerade av Git.
 ### Cloudflare-deployment
 
 Appen körs som Worker `vinkollen` med statiska filer från `public/` och en separat
-D1-databas. Domänen konfigureras i `wrangler.jsonc` som Custom Domain:
-`vin.goodbearconsulting.se`. Huvuddomänen påverkas inte.
+D1-databas. `druvkollen.se` och den tidigare adressen `vin.goodbearconsulting.se`
+är konfigurerade som Custom Domains i `wrangler.jsonc`.
 
 Wrangler kör `npm run build` före publicering och lokal Cloudflare-preview.
 Bygget kopierar statiska filer till ignorerade `data/deploy-public/` och använder
@@ -257,10 +258,10 @@ npx wrangler secret put SYSTEMBOLAGET_API_KEY
   UTC-dygn**. Indexuppdateringar kan räknas som extra skrivningar. Dagskvoten
   återställs kl. 00.00 UTC (01.00 svensk vintertid, 02.00 sommartid).
   [Cloudflares D1-kvoter](https://developers.cloudflare.com/d1/platform/pricing/)
-- Vinkollen begränsar nya butiksjobb till **20 per UTC-dygn** och **ett per butik
+- Druvkollen begränsar nya butiksjobb till **20 per UTC-dygn** och **ett per butik
   och timme**. Läsning av en redan sparad butik förbrukar läskvot men startar inget nytt jobb.
 - Kör experiment mot lokal D1. För en driftkontroll kan du läsa
-  [status för butik 0165](https://vin.goodbearconsulting.se/api/status?storeId=0165).
+  [status för butik 0165](https://druvkollen.se/api/status?storeId=0165).
   `refresh` visar butikshämtningen och `ratingsSync` visar den schemalagda betygssynken.
   När dagskvoten nås kan API:t svara med HTTP 503 och visa när den återställs.
 - Inför en avsiktlig produktionsimport, kontrollera dagens förbrukning i

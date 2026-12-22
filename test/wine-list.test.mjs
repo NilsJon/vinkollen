@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {selectWines,visibleValueRating} from '../public/wine-list.js';
+import {grapeOptions,selectWines,visibleValueRating} from '../public/wine-list.js';
 const wine=(id,code,fields={})=>({id,name:`Vin ${id}`,price:120,category:'Rött vin',organic:true,
  rating:{points:14,sameVintage:true,value:code===null?null:{code,label:code===0?'Ej prisvärt':'Källans etikett'}},...fields});
 
@@ -41,4 +41,21 @@ test('75cl size filter excludes highly rated small formats before sorting and di
  assert.deepEqual(selectWines(wines,{size:'750-plus',priceMax:250,sort:'price-asc'}).map(w=>w.id),[2,3]);
  assert.deepEqual(selectWines(wines,{size:'small',sort:'price-asc'}).map(w=>w.id),[4,1]);
  assert.equal(selectWines(wines).length,6);
+});
+
+test('grape options and matches follow the cards, even for blends beyond the first page',()=>{
+ const wines=[
+  ...Array.from({length:45},(_,i)=>wine(i,3,{grapes:['Riesling']})),
+  wine(100,3,{grapes:['Syrah','Grenache'],rating:{sameVintage:true,grapes:['Mourvèdre']}}),
+  wine(101,3,{rating:{sameVintage:true,grapes:['syrah']},price:180}),
+  wine(102,3,{rating:{sameVintage:false,grapes:['Barbera']}}),
+  wine(103,3),
+ ];
+ assert.deepEqual(grapeOptions(wines),[['grenache','Grenache'],['riesling','Riesling'],['syrah','Syrah']]);
+ assert.deepEqual(selectWines(wines,{grape:'Syrah',priceMax:150}).map(w=>w.id),[100]);
+ assert.deepEqual(selectWines(wines,{grape:'grenache'}).map(w=>w.id),[100]);
+ assert.deepEqual(selectWines(wines,{grape:'syrah'}).map(w=>w.id),[100,101]);
+ assert.equal(selectWines(wines,{grape:'mourvèdre'}).length,0);
+ assert.equal(selectWines(wines,{grape:'barbera'}).length,0);
+ assert.equal(selectWines(wines).length,wines.length);
 });
